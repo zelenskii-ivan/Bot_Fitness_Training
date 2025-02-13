@@ -6,13 +6,14 @@ from aiogram import Bot, Dispatcher, types
 from aiogram.filters import Command, StateFilter
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.storage.memory import MemoryStorage
-from aiogram.utils.keyboard import InlineKeyboardBuilder
+from aiogram.utils.keyboard import InlineKeyboardBuilder, ReplyKeyboardBuilder
 from dotenv import load_dotenv
 import re
 import firebase_admin
 from firebase_admin import credentials, firestore
 from workout_data import Workout, days_of_week, base_weights, workout_data
 from aiogram.fsm.state import State, StatesGroup
+from aiogram.types import ReplyKeyboardMarkup, KeyboardButton, InlineKeyboardMarkup, InlineKeyboardButton
 
 # Настройка логирования
 logger = logging.getLogger(__name__)
@@ -85,20 +86,62 @@ async def get_user_data(user_id: int):
         logger.error(f"Ошибка получения данных пользователя: {e}")
         return None
 
+# Создаем клавиатуру с основными командами
+def get_main_keyboard() -> ReplyKeyboardMarkup:
+    builder = ReplyKeyboardBuilder()
+    builder.button(text="🏋️‍♂️ Программа тренировок")
+    builder.button(text="➕ Добавить упражнение")
+    builder.button(text="📋 Мои упражнения")
+    builder.button(text="❌ Удалить упражнение")
+    builder.button(text="📊 Статистика")
+    builder.button(text="💬 Обратная связь")
+    builder.button(text="ℹ️ Помощь")
+    builder.adjust(2, 2, 2, 1)  # Расположение кнопок в строках
+    return builder.as_markup(
+        resize_keyboard=True,  # Размер кнопок подстраивается под текст
+        input_field_placeholder="Выберите действие..."  # Подсказка в поле ввода
+    )
+
 @dp.message(Command("start"))
 async def start_command(message: types.Message):
     try:
         await message.reply(
-            "Привет! Я твой фитнес-бот. Вот что я умею:\n"
-            "/workout - Показать программу тренировок\n"
-            "/add_exercise - Добавить упражнение\n"
-            "/view_exercises - Посмотреть упражнения\n"
-            "/delete_exercise - Удалить упражнение\n"
-            "/help - Помощь"
+            "👋 Привет! Я твой фитнес-бот.\n"
+            "Выберите действие на клавиатуре ниже:",
+            reply_markup=get_main_keyboard()
         )
     except Exception as e:
         logger.error(f"Ошибка в команде /start: {e}", exc_info=True)
         await message.reply("Произошла ошибка. Попробуйте позже.")
+
+# Обработчики текстовых команд
+@dp.message(lambda message: message.text == "🏋️‍♂️ Программа тренировок")
+async def show_workout(message: types.Message):
+    await workout_command(message)
+
+@dp.message(lambda message: message.text == "➕ Добавить упражнение")
+async def add_exercise(message: types.Message, state: FSMContext):
+    await add_exercise_command(message, state)
+
+@dp.message(lambda message: message.text == "📋 Мои упражнения")
+async def view_exercises(message: types.Message):
+    await view_exercises_command(message)
+
+@dp.message(lambda message: message.text == "❌ Удалить упражнение")
+async def delete_exercise(message: types.Message):
+    await delete_exercise_command(message)
+
+@dp.message(lambda message: message.text == "📊 Статистика")
+async def show_stats(message: types.Message):
+    await stats_command(message)
+
+@dp.message(lambda message: message.text == "💬 Обратная связь")
+async def show_feedback(message: types.Message):
+    await feedback_command(message)
+
+@dp.message(lambda message: message.text == "ℹ️ Помощь")
+async def show_help(message: types.Message):
+    await help_command(message)
 
 @dp.message(Command("workout"))
 async def workout_command(message: types.Message):
@@ -138,13 +181,15 @@ async def process_day_selection(callback_query: types.CallbackQuery):
 async def help_command(message: types.Message):
     try:
         await message.reply(
-            "Доступные команды:\n"
-            "/workout - Показать программу тренировок\n"
-            "/register - Зарегистрироваться\n"
-            "/add_exercise - Добавить упражнение (только для админа)\n"
-            "/stats - Посмотреть статистику\n"
-            "/feedback - Оставить отзыв\n"
-            "/help - Помощь"
+            "📱 Доступные команды:\n\n"
+            "🏋️‍♂️ Программа тренировок - Показать тренировки\n"
+            "➕ Добавить упражнение - Добавить новое упражнение\n"
+            "📋 Мои упражнения - Посмотреть ваши упражнения\n"
+            "❌ Удалить упражнение - Удалить упражнение\n"
+            "📊 Статистика - Ваша статистика\n"
+            "💬 Обратная связь - Оставить отзыв\n"
+            "ℹ️ Помощь - Показать это сообщение",
+            reply_markup=get_main_keyboard()
         )
     except Exception as e:
         logger.error(f"Ошибка в команде /help: {e}", exc_info=True)
