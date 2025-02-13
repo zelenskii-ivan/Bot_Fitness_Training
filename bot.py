@@ -5,15 +5,19 @@ import asyncio
 from aiogram import Bot, Dispatcher, types
 from aiogram.filters import Command, StateFilter
 from aiogram.fsm.context import FSMContext
+from aiogram.fsm.state import State, StatesGroup
 from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.utils.keyboard import InlineKeyboardBuilder, ReplyKeyboardBuilder
+from aiogram.types import ReplyKeyboardMarkup, KeyboardButton, InlineKeyboardMarkup, InlineKeyboardButton
 from dotenv import load_dotenv
 import re
 import firebase_admin
 from firebase_admin import credentials, firestore
 from workout_data import Workout, days_of_week, base_weights, workout_data
-from aiogram.fsm.state import State, StatesGroup
-from aiogram.types import ReplyKeyboardMarkup, KeyboardButton, InlineKeyboardMarkup, InlineKeyboardButton
+from datetime import datetime, timedelta
+import matplotlib.pyplot as plt
+import io
+import pandas as pd
 
 # Настройка логирования
 logger = logging.getLogger(__name__)
@@ -26,6 +30,24 @@ load_dotenv()
 ADMIN_ID = os.getenv("ADMIN_ID", "5004718978")
 ADMIN_USERNAME = "@Zelenskii_ivan"
 
+# Состояния FSM
+class ExerciseStates(StatesGroup):
+    waiting_for_name = State()
+    waiting_for_sets = State()
+    waiting_for_reps = State()
+    waiting_for_weight = State()
+    waiting_for_day = State()
+
+class EditWorkoutStates(StatesGroup):
+    waiting_for_exercise = State()
+    waiting_for_parameter = State()
+    waiting_for_value = State()
+
+class FeedbackStates(StatesGroup):
+    waiting_for_type = State()
+    waiting_for_message = State()
+
+# Инициализация Firebase
 def initialize_firebase():
     """Инициализирует Firebase."""
     try:
@@ -38,12 +60,30 @@ def initialize_firebase():
         print(f"❌ Ошибка инициализации Firebase: {str(e)}")
         raise
 
+# Инициализация бота
 def initialize_bot():
     """Инициализирует Telegram-бота."""
     token = os.getenv("BOT_TOKEN")
     if not token:
         raise ValueError("Переменная окружения BOT_TOKEN не найдена.")
     return Bot(token=token)
+
+# Создание основной клавиатуры
+def get_main_keyboard() -> ReplyKeyboardMarkup:
+    builder = ReplyKeyboardBuilder()
+    builder.button(text="🏋️‍♂️ Программа тренировок")
+    builder.button(text="➕ Добавить упражнение")
+    builder.button(text="📋 Мои упражнения")
+    builder.button(text="❌ Удалить упражнение")
+    builder.button(text="📊 Статистика")
+    builder.button(text="📝 Редактировать программу")
+    builder.button(text="💬 Обратная связь")
+    builder.button(text="ℹ️ Помощь")
+    builder.adjust(2, 2, 2, 2)
+    return builder.as_markup(
+        resize_keyboard=True,
+        input_field_placeholder="Выберите действие..."
+    )
 
 # Основная инициализация
 try:
@@ -56,14 +96,6 @@ except Exception as e:
     print(f"❌ Критическая ошибка: {type(e).__name__}: {e}")
     logger.error(f"Ошибка инициализации: {e}")
     exit(1)
-
-# Добавим состояния для FSM
-class ExerciseStates(StatesGroup):
-    waiting_for_name = State()
-    waiting_for_sets = State()
-    waiting_for_reps = State()
-    waiting_for_weight = State()
-    waiting_for_day = State()
 
 # Добавим функции для работы с Firebase
 async def save_user_data(user_id: int, data: dict):
@@ -86,27 +118,16 @@ async def get_user_data(user_id: int):
         logger.error(f"Ошибка получения данных пользователя: {e}")
         return None
 
-# Создаем клавиатуру с основными командами
-def get_main_keyboard() -> ReplyKeyboardMarkup:
-    builder = ReplyKeyboardBuilder()
-    builder.button(text="🏋️‍♂️ Программа тренировок")
-    builder.button(text="➕ Добавить упражнение")
-    builder.button(text="📋 Мои упражнения")
-    builder.button(text="❌ Удалить упражнение")
-    builder.button(text="📊 Статистика")
-    builder.button(text="💬 Обратная связь")
-    builder.button(text="ℹ️ Помощь")
-    builder.adjust(2, 2, 2, 1)  # Расположение кнопок в строках
-    return builder.as_markup(
-        resize_keyboard=True,  # Размер кнопок подстраивается под текст
-        input_field_placeholder="Выберите действие..."  # Подсказка в поле ввода
-    )
-
 @dp.message(Command("start"))
 async def start_command(message: types.Message):
     try:
         await message.reply(
-            "👋 Привет! Я твой фитнес-бот.\n"
+            "👋 Привет! Я твой персональный фитнес-тренер.\n\n"
+            "🏋️‍♂️ Я помогу тебе:\n"
+            "• Следить за программой тренировок\n"
+            "• Отслеживать прогресс\n"
+            "• Записывать результаты\n"
+            "• Анализировать достижения\n\n"
             "Выберите действие на клавиатуре ниже:",
             reply_markup=get_main_keyboard()
         )
@@ -135,6 +156,10 @@ async def delete_exercise(message: types.Message):
 async def show_stats(message: types.Message):
     await stats_command(message)
 
+@dp.message(lambda message: message.text == "📝 Редактировать программу")
+async def edit_workout(message: types.Message):
+    await edit_workout_command(message)
+
 @dp.message(lambda message: message.text == "💬 Обратная связь")
 async def show_feedback(message: types.Message):
     await feedback_command(message)
@@ -148,9 +173,12 @@ async def workout_command(message: types.Message):
     try:
         builder = InlineKeyboardBuilder()
         for day in days_of_week:
-            builder.button(text=day, callback_data=f"day_{day}")
+            builder.button(text=f"📅 {day}", callback_data=f"day_{day}")
         builder.adjust(2)
-        await message.reply("Выберите день тренировки:", reply_markup=builder.as_markup())
+        await message.reply(
+            "📅 Выберите день тренировки:",
+            reply_markup=builder.as_markup()
+        )
     except Exception as e:
         logger.error(f"Ошибка в команде /workout: {e}", exc_info=True)
         await message.reply("Произошла ошибка. Попробуйте позже.")
@@ -163,34 +191,48 @@ async def process_day_selection(callback_query: types.CallbackQuery):
             exercises = workout_data[day]
             response = f"🏋️‍♂️ Программа на {day}:\n\n"
             for exercise in exercises:
-                response += (f"• {exercise.name}\n"
-                           f"  Подходы: {exercise.sets}\n"
-                           f"  Повторения: {exercise.reps}\n"
-                           f"  Вес: {exercise.weight} кг\n\n")
-            await callback_query.message.edit_text(response)
+                response += (
+                    f"• {exercise.name}\n"
+                    f"  Подходы: {exercise.sets} x {exercise.reps}\n"
+                    f"  Рабочий вес: {exercise.weight} кг\n\n"
+                )
+            
+            # Добавляем кнопки действий
+            builder = InlineKeyboardBuilder()
+            builder.button(text="✏️ Редактировать", callback_data=f"edit_day_{day}")
+            builder.button(text="📊 Статистика", callback_data=f"stats_day_{day}")
+            builder.adjust(2)
+            
+            await callback_query.message.edit_text(
+                response,
+                reply_markup=builder.as_markup()
+            )
         else:
             await callback_query.answer("День не найден")
     except Exception as e:
         logger.error(f"Ошибка при выборе дня: {e}", exc_info=True)
         await callback_query.answer("Произошла ошибка. Попробуйте позже.")
 
-# Добавьте остальные обработчики из предыдущей версии бота
-# (add_exercise_command, view_exercises_command, delete_exercise_command и т.д.)
-
 @dp.message(Command("help"))
 async def help_command(message: types.Message):
     try:
-        await message.reply(
-            "📱 Доступные команды:\n\n"
-            "🏋️‍♂️ Программа тренировок - Показать тренировки\n"
-            "➕ Добавить упражнение - Добавить новое упражнение\n"
-            "📋 Мои упражнения - Посмотреть ваши упражнения\n"
-            "❌ Удалить упражнение - Удалить упражнение\n"
-            "📊 Статистика - Ваша статистика\n"
-            "💬 Обратная связь - Оставить отзыв\n"
-            "ℹ️ Помощь - Показать это сообщение",
-            reply_markup=get_main_keyboard()
+        help_text = (
+            "🤖 Доступные команды:\n\n"
+            "🏋️‍♂️ Тренировки:\n"
+            "/workout - Показать программу тренировок\n"
+            "/stats - Статистика и прогресс\n\n"
+            "📝 Управление:\n"
+            "/edit_program - Редактировать программу\n"
+            "/register - Зарегистрироваться\n\n"
+            "💬 Обратная связь:\n"
+            "/feedback - Оставить отзыв или пожелание\n\n"
+            "ℹ️ Информация:\n"
+            "/help - Показать это сообщение\n\n"
+            f"По всем вопросам: {ADMIN_USERNAME}"
         )
+        
+        await message.reply(help_text, reply_markup=get_main_keyboard())
+        
     except Exception as e:
         logger.error(f"Ошибка в команде /help: {e}", exc_info=True)
         await message.reply("Произошла ошибка. Попробуйте позже.")
@@ -300,16 +342,113 @@ async def stats_command(message: types.Message):
         logger.error(f"Ошибка в команде /stats: {e}", exc_info=True)
         await message.reply("Произошла ошибка. Попробуйте позже.")
 
-# Обработчик обратной связи
+# Обработчики обратной связи
 @dp.message(Command("feedback"))
 async def feedback_command(message: types.Message):
     try:
-        # Отправляем сообщение администратору
-        admin_message = f"💬 Новый отзыв от {message.from_user.username} (ID: {message.from_user.id}):\n\n{message.text}"
-        await bot.send_message(ADMIN_ID, admin_message)
-        await message.reply("✅ Спасибо за отзыв! Мы обязательно его рассмотрим.")
+        builder = InlineKeyboardBuilder()
+        builder.button(text="📝 Оставить отзыв", callback_data="feedback_review")
+        builder.button(text="💡 Предложить идею", callback_data="feedback_suggestion")
+        builder.button(text="🐛 Сообщить о проблеме", callback_data="feedback_bug")
+        builder.button(text="❓ Задать вопрос", callback_data="feedback_question")
+        builder.adjust(1)
+        
+        await message.reply(
+            "📬 Выберите тип обратной связи:",
+            reply_markup=builder.as_markup()
+        )
+        
     except Exception as e:
         logger.error(f"Ошибка в команде /feedback: {e}", exc_info=True)
+        await message.reply("Произошла ошибка. Попробуйте позже.")
+
+@dp.callback_query(lambda c: c.data.startswith("feedback_"))
+async def process_feedback_type(callback_query: types.CallbackQuery, state: FSMContext):
+    try:
+        feedback_type = callback_query.data.split("_")[1]
+        
+        await state.update_data(feedback_type=feedback_type)
+        await state.set_state(FeedbackStates.waiting_for_message)
+        
+        messages = {
+            "review": "📝 Напишите ваш отзыв о боте:",
+            "suggestion": "💡 Опишите вашу идею или пожелание:",
+            "bug": "🐛 Опишите проблему, с которой вы столкнулись:",
+            "question": "❓ Задайте ваш вопрос:"
+        }
+        
+        builder = InlineKeyboardBuilder()
+        builder.button(text="❌ Отменить", callback_data="cancel_feedback")
+        
+        await callback_query.message.edit_text(
+            messages[feedback_type],
+            reply_markup=builder.as_markup()
+        )
+        
+    except Exception as e:
+        logger.error(f"Ошибка при выборе типа обратной связи: {e}", exc_info=True)
+        await callback_query.answer("Произошла ошибка. Попробуйте позже.")
+
+@dp.message(FeedbackStates.waiting_for_message)
+async def process_feedback_message(message: types.Message, state: FSMContext):
+    try:
+        data = await state.get_data()
+        feedback_type = data['feedback_type']
+        
+        # Сохраняем обратную связь в Firebase
+        feedback_data = {
+            'user_id': str(message.from_user.id),
+            'username': message.from_user.username,
+            'type': feedback_type,
+            'message': message.text,
+            'date': datetime.now(),
+            'status': 'new'
+        }
+        
+        db.collection('feedback').add(feedback_data)
+        
+        # Отправляем уведомление администратору
+        type_emoji = {
+            'review': '📝',
+            'suggestion': '💡',
+            'bug': '🐛',
+            'question': '❓'
+        }
+        
+        admin_message = (
+            f"{type_emoji[feedback_type]} Новая обратная связь!\n\n"
+            f"👤 От: @{message.from_user.username} (ID: {message.from_user.id})\n"
+            f"📝 Тип: {feedback_type}\n"
+            f"📅 Дата: {datetime.now().strftime('%d.%m.%Y %H:%M')}\n\n"
+            f"💬 Сообщение:\n{message.text}"
+        )
+        
+        builder = InlineKeyboardBuilder()
+        builder.button(
+            text="✏️ Ответить",
+            callback_data=f"reply_feedback_{message.from_user.id}"
+        )
+        builder.button(
+            text="✅ Решено",
+            callback_data=f"resolve_feedback_{message.from_user.id}"
+        )
+        builder.adjust(1)
+        
+        await bot.send_message(
+            ADMIN_ID,
+            admin_message,
+            reply_markup=builder.as_markup()
+        )
+        
+        await message.reply(
+            "✅ Спасибо за вашу обратную связь!\n"
+            "Мы обязательно рассмотрим ваше сообщение."
+        )
+        
+        await state.clear()
+        
+    except Exception as e:
+        logger.error(f"Ошибка при обработке обратной связи: {e}", exc_info=True)
         await message.reply("Произошла ошибка. Попробуйте позже.")
 
 # Добавляем обработчик просмотра упражнений
@@ -488,16 +627,70 @@ async def process_cancel_delete(callback_query: types.CallbackQuery):
         logger.error(f"Ошибка при отмене удаления: {e}", exc_info=True)
         await callback_query.answer("Произошла ошибка. Попробуйте позже.")
 
+# Обработчик текстовых сообщений (для кнопок клавиатуры)
+@dp.message(lambda message: message.text in [
+    "🏋️‍♂️ Программа тренировок",
+    "📊 Статистика",
+    "📝 Редактировать программу",
+    "💬 Обратная связь",
+    "ℹ️ Помощь"
+])
+async def process_keyboard_buttons(message: types.Message):
+    try:
+        commands = {
+            "🏋️‍♂️ Программа тренировок": workout_command,
+            "📊 Статистика": stats_command,
+            "📝 Редактировать программу": edit_workout_command,
+            "💬 Обратная связь": feedback_command,
+            "ℹ️ Помощь": help_command
+        }
+        
+        await commands[message.text](message)
+        
+    except Exception as e:
+        logger.error(f"Ошибка при обработке кнопки: {e}", exc_info=True)
+        await message.reply("Произошла ошибка. Попробуйте позже.")
+
+async def edit_workout_command(message: types.Message):
+    try:
+        builder = InlineKeyboardBuilder()
+        for day in days_of_week:
+            builder.button(text=f"📅 {day}", callback_data=f"edit_day_{day}")
+        builder.adjust(2)
+        await message.reply(
+            "📅 Выберите день для редактирования:",
+            reply_markup=builder.as_markup()
+        )
+    except Exception as e:
+        logger.error(f"Ошибка в команде edit_workout: {e}", exc_info=True)
+        await message.reply("Произошла ошибка. Попробуйте позже.")
+
+# Запуск бота
 async def main():
     try:
-        print("Бот запущен")
-        await dp.start_polling(bot, skip_updates=True)
+        print("\n🤖 Запуск бота...")
+        
+        # Удаляем все обновления, накопившиеся за время остановки бота
+        await bot.delete_webhook(drop_pending_updates=True)
+        
+        print("✅ Бот успешно запущен")
+        
+        # Запускаем бота
+        await dp.start_polling(bot)
+        
     except Exception as e:
-        print(f"Критическая ошибка: {e}")
+        print(f"❌ Ошибка запуска бота: {e}")
+        logger.error(f"Ошибка запуска: {e}", exc_info=True)
     finally:
-        print("Закрываем сессию бота")
+        print("\n👋 Завершение работы бота...")
         await bot.session.close()
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    try:
+        asyncio.run(main())
+    except (KeyboardInterrupt, SystemExit):
+        print("\n👋 Бот остановлен")
+    except Exception as e:
+        print(f"❌ Критическая ошибка: {e}")
+        logger.error(f"Критическая ошибка: {e}", exc_info=True)
 
