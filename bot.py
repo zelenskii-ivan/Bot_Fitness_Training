@@ -312,6 +312,182 @@ async def feedback_command(message: types.Message):
         logger.error(f"Ошибка в команде /feedback: {e}", exc_info=True)
         await message.reply("Произошла ошибка. Попробуйте позже.")
 
+# Добавляем обработчик просмотра упражнений
+@dp.message(Command("view_exercises"))
+async def view_exercises_command(message: types.Message):
+    try:
+        user_id = message.from_user.id
+        user_data = await get_user_data(user_id)
+        if not user_data:
+            await message.reply("❌ Вы не зарегистрированы. Используйте /register")
+            return
+            
+        # Получаем упражнения пользователя
+        exercises = db.collection('exercises').where('user_id', '==', str(user_id)).stream()
+        
+        # Создаем клавиатуру с упражнениями
+        builder = InlineKeyboardBuilder()
+        exercises_list = []
+        
+        for exercise in exercises:
+            data = exercise.to_dict()
+            exercises_list.append(data)
+            builder.button(
+                text=f"🏋️‍♂️ {data['name']}",
+                callback_data=f"exercise_{exercise.id}"
+            )
+        
+        if not exercises_list:
+            await message.reply("У вас пока нет добавленных упражнений.")
+            return
+            
+        builder.adjust(1)  # По одной кнопке в строке
+        
+        await message.reply(
+            "📋 Ваши упражнения:\n"
+            "Нажмите на упражнение для подробной информации:",
+            reply_markup=builder.as_markup()
+        )
+        
+    except Exception as e:
+        logger.error(f"Ошибка в команде /view_exercises: {e}", exc_info=True)
+        await message.reply("Произошла ошибка. Попробуйте позже.")
+
+# Добавляем обработчик нажатия на упражнение
+@dp.callback_query(lambda c: c.data.startswith("exercise_"))
+async def process_exercise_selection(callback_query: types.CallbackQuery):
+    try:
+        exercise_id = callback_query.data.split("_")[1]
+        exercise_doc = db.collection('exercises').document(exercise_id).get()
+        
+        if not exercise_doc.exists:
+            await callback_query.answer("Упражнение не найдено")
+            return
+            
+        data = exercise_doc.to_dict()
+        response = (
+            f"🏋️‍♂️ {data['name']}\n\n"
+            f"Подходы: {data['sets']}\n"
+            f"Повторения: {data['reps']}\n"
+            f"Вес: {data['weight']} кг\n"
+            f"День: {data['day']}\n\n"
+            f"Последний результат:\n"
+            f"Вес: {data.get('completed_weight', 'Нет данных')} кг\n"
+            f"Повторения: {data.get('completed_reps', 'Нет данных')}"
+        )
+        
+        # Создаем кнопки действий
+        builder = InlineKeyboardBuilder()
+        builder.button(text="✏️ Редактировать", callback_data=f"edit_{exercise_id}")
+        builder.button(text="❌ Удалить", callback_data=f"delete_{exercise_id}")
+        builder.button(text="📊 Статистика", callback_data=f"stats_{exercise_id}")
+        builder.adjust(2)
+        
+        await callback_query.message.edit_text(
+            response,
+            reply_markup=builder.as_markup()
+        )
+        
+    except Exception as e:
+        logger.error(f"Ошибка при выборе упражнения: {e}", exc_info=True)
+        await callback_query.answer("Произошла ошибка. Попробуйте позже.")
+
+# Добавляем обработчик удаления упражнений
+@dp.message(Command("delete_exercise"))
+async def delete_exercise_command(message: types.Message):
+    try:
+        user_id = message.from_user.id
+        user_data = await get_user_data(user_id)
+        if not user_data:
+            await message.reply("❌ Вы не зарегистрированы. Используйте /register")
+            return
+            
+        # Получаем упражнения пользователя
+        exercises = db.collection('exercises').where('user_id', '==', str(user_id)).stream()
+        
+        # Создаем клавиатуру с упражнениями для удаления
+        builder = InlineKeyboardBuilder()
+        exercises_list = []
+        
+        for exercise in exercises:
+            data = exercise.to_dict()
+            exercises_list.append(data)
+            builder.button(
+                text=f"❌ {data['name']}",
+                callback_data=f"delete_{exercise.id}"
+            )
+        
+        if not exercises_list:
+            await message.reply("У вас пока нет упражнений для удаления.")
+            return
+            
+        builder.adjust(1)  # По одной кнопке в строке
+        
+        await message.reply(
+            "❌ Выберите упражнение для удаления:\n"
+            "⚠️ Внимание: это действие нельзя отменить!",
+            reply_markup=builder.as_markup()
+        )
+        
+    except Exception as e:
+        logger.error(f"Ошибка в команде /delete_exercise: {e}", exc_info=True)
+        await message.reply("Произошла ошибка. Попробуйте позже.")
+
+# Добавляем обработчик подтверждения удаления
+@dp.callback_query(lambda c: c.data.startswith("delete_"))
+async def process_delete_exercise(callback_query: types.CallbackQuery):
+    try:
+        exercise_id = callback_query.data.split("_")[1]
+        
+        # Создаем кнопки подтверждения
+        builder = InlineKeyboardBuilder()
+        builder.button(
+            text="✅ Да, удалить",
+            callback_data=f"confirm_delete_{exercise_id}"
+        )
+        builder.button(
+            text="❌ Отмена",
+            callback_data="cancel_delete"
+        )
+        builder.adjust(2)
+        
+        await callback_query.message.edit_text(
+            "⚠️ Вы уверены, что хотите удалить это упражнение?",
+            reply_markup=builder.as_markup()
+        )
+        
+    except Exception as e:
+        logger.error(f"Ошибка при подтверждении удаления: {e}", exc_info=True)
+        await callback_query.answer("Произошла ошибка. Попробуйте позже.")
+
+# Добавляем обработчик окончательного удаления
+@dp.callback_query(lambda c: c.data.startswith("confirm_delete_"))
+async def process_confirm_delete(callback_query: types.CallbackQuery):
+    try:
+        exercise_id = callback_query.data.split("_")[2]
+        
+        # Удаляем упражнение из Firebase
+        db.collection('exercises').document(exercise_id).delete()
+        
+        await callback_query.message.edit_text(
+            "✅ Упражнение успешно удалено!"
+        )
+        
+    except Exception as e:
+        logger.error(f"Ошибка при удалении: {e}", exc_info=True)
+        await callback_query.answer("Произошла ошибка. Попробуйте позже.")
+
+# Добавляем обработчик отмены удаления
+@dp.callback_query(lambda c: c.data == "cancel_delete")
+async def process_cancel_delete(callback_query: types.CallbackQuery):
+    try:
+        await callback_query.message.edit_text(
+            "❌ Удаление отменено."
+        )
+    except Exception as e:
+        logger.error(f"Ошибка при отмене удаления: {e}", exc_info=True)
+        await callback_query.answer("Произошла ошибка. Попробуйте позже.")
+
 async def main():
     try:
         print("Бот запущен")
