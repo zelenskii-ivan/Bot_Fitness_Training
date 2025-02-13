@@ -30,6 +30,72 @@ load_dotenv()
 ADMIN_ID = os.getenv("ADMIN_ID", "5004718978")
 ADMIN_USERNAME = "@Zelenskii_ivan"
 
+# Константы для донатов
+DONATION_OPTIONS = {
+    'small': {
+        'amount': 100,
+        'description': '☕ На кофе',
+        'benefits': ['🎉 Особая благодарность']
+    },
+    'medium': {
+        'amount': 300,
+        'description': '🏋️‍♂️ Поддержка проекта',
+        'benefits': [
+            '🎉 Особая благодарность',
+            '💫 Статус спонсора в профиле'
+        ]
+    },
+    'large': {
+        'amount': 500,
+        'description': '🚀 Премиум поддержка',
+        'benefits': [
+            '🎉 Особая благодарность',
+            '💫 Статус спонсора в профиле',
+            '👑 Эксклюзивные достижения',
+            '🎯 Расширенная статистика'
+        ]
+    },
+    'custom': {
+        'description': '💎 Своя сумма',
+        'benefits': [
+            '🎉 Особая благодарность',
+            '💫 Статус спонсора в профиле',
+            '👑 Эксклюзивные достижения',
+            '🎯 Расширенная статистика',
+            '🌟 Индивидуальные консультации'
+        ]
+    }
+}
+
+# Достижения
+ACHIEVEMENTS = {
+    'first_workout': {
+        'name': '🎯 Первая тренировка',
+        'description': 'Выполните свою первую тренировку',
+        'points': 10
+    },
+    'workout_streak': {
+        'name': '🔥 Серия тренировок',
+        'description': 'Тренируйтесь 5 дней подряд',
+        'points': 50
+    },
+    'weight_milestone': {
+        'name': '💪 Силовой рубеж',
+        'description': 'Достигните нового рекорда в упражнении',
+        'points': 30
+    },
+    'volume_master': {
+        'name': '📊 Мастер объема',
+        'description': 'Достигните общего объема 1000кг за тренировку',
+        'points': 40
+    },
+    'feedback_active': {
+        'name': '💬 Активный пользователь',
+        'description': 'Оставьте 5 отзывов или предложений',
+        'points': 20
+    }
+}
+
 # Состояния FSM
 class ExerciseStates(StatesGroup):
     waiting_for_name = State()
@@ -46,6 +112,15 @@ class EditWorkoutStates(StatesGroup):
 class FeedbackStates(StatesGroup):
     waiting_for_type = State()
     waiting_for_message = State()
+
+class GoalStates(StatesGroup):
+    waiting_for_type = State()
+    waiting_for_target = State()
+    waiting_for_deadline = State()
+
+class ReminderStates(StatesGroup):
+    waiting_for_time = State()
+    waiting_for_days = State()
 
 # Инициализация Firebase
 def initialize_firebase():
@@ -76,10 +151,14 @@ def get_main_keyboard() -> ReplyKeyboardMarkup:
     builder.button(text="📋 Мои упражнения")
     builder.button(text="❌ Удалить упражнение")
     builder.button(text="📊 Статистика")
-    builder.button(text="📝 Редактировать программу")
+    builder.button(text="🎯 Мои цели")
+    builder.button(text="📅 Календарь")
+    builder.button(text="⏰ Напоминания")
+    builder.button(text="🏆 Достижения")
+    builder.button(text="💖 Поддержать")
     builder.button(text="💬 Обратная связь")
     builder.button(text="ℹ️ Помощь")
-    builder.adjust(2, 2, 2, 2)
+    builder.adjust(2, 2, 2, 2, 2, 2)
     return builder.as_markup(
         resize_keyboard=True,
         input_field_placeholder="Выберите действие..."
@@ -118,6 +197,69 @@ async def get_user_data(user_id: int):
         logger.error(f"Ошибка получения данных пользователя: {e}")
         return None
 
+async def save_workout_history(user_id: str, exercise_data: dict):
+    """Сохраняет историю тренировки."""
+    try:
+        db.collection('workout_history').add({
+            'user_id': user_id,
+            'exercise_name': exercise_data['name'],
+            'weight': exercise_data['weight'],
+            'reps': exercise_data['reps'],
+            'sets': exercise_data['sets'],
+            'date': datetime.now(),
+            'volume': exercise_data['weight'] * exercise_data['reps'] * exercise_data['sets']
+        })
+        return True
+    except Exception as e:
+        logger.error(f"Ошибка сохранения истории: {e}")
+        return False
+
+# Функция создания графика прогресса
+async def create_progress_graph(user_id: str, exercise_name: str = None) -> io.BytesIO:
+    try:
+        query = db.collection('workout_history').where('user_id', '==', user_id)
+        if exercise_name:
+            query = query.where('exercise_name', '==', exercise_name)
+        
+        start_date = datetime.now() - timedelta(days=30)
+        history = query.where('date', '>=', start_date).order_by('date').stream()
+        
+        dates = []
+        weights = []
+        volumes = []
+        
+        for record in history:
+            data = record.to_dict()
+            dates.append(data['date'])
+            weights.append(data['weight'])
+            volumes.append(data['volume'])
+        
+        plt.figure(figsize=(12, 6))
+        
+        # График весов и объемов
+        plt.subplot(2, 1, 1)
+        plt.plot(dates, weights, 'b-', label='Рабочий вес (кг)')
+        plt.title(f'Прогресс: {exercise_name if exercise_name else "Общий"}')
+        plt.legend()
+        plt.grid(True)
+        
+        plt.subplot(2, 1, 2)
+        plt.plot(dates, volumes, 'r-', label='Общий объем (кг)')
+        plt.legend()
+        plt.grid(True)
+        
+        buf = io.BytesIO()
+        plt.savefig(buf, format='png')
+        buf.seek(0)
+        plt.close()
+        
+        return buf
+        
+    except Exception as e:
+        logger.error(f"Ошибка создания графика: {e}")
+        return None
+
+# Обработчики команд
 @dp.message(Command("start"))
 async def start_command(message: types.Message):
     try:
@@ -134,39 +276,6 @@ async def start_command(message: types.Message):
     except Exception as e:
         logger.error(f"Ошибка в команде /start: {e}", exc_info=True)
         await message.reply("Произошла ошибка. Попробуйте позже.")
-
-# Обработчики текстовых команд
-@dp.message(lambda message: message.text == "🏋️‍♂️ Программа тренировок")
-async def show_workout(message: types.Message):
-    await workout_command(message)
-
-@dp.message(lambda message: message.text == "➕ Добавить упражнение")
-async def add_exercise(message: types.Message, state: FSMContext):
-    await add_exercise_command(message, state)
-
-@dp.message(lambda message: message.text == "📋 Мои упражнения")
-async def view_exercises(message: types.Message):
-    await view_exercises_command(message)
-
-@dp.message(lambda message: message.text == "❌ Удалить упражнение")
-async def delete_exercise(message: types.Message):
-    await delete_exercise_command(message)
-
-@dp.message(lambda message: message.text == "📊 Статистика")
-async def show_stats(message: types.Message):
-    await stats_command(message)
-
-@dp.message(lambda message: message.text == "📝 Редактировать программу")
-async def edit_workout(message: types.Message):
-    await edit_workout_command(message)
-
-@dp.message(lambda message: message.text == "💬 Обратная связь")
-async def show_feedback(message: types.Message):
-    await feedback_command(message)
-
-@dp.message(lambda message: message.text == "ℹ️ Помощь")
-async def show_help(message: types.Message):
-    await help_command(message)
 
 @dp.message(Command("workout"))
 async def workout_command(message: types.Message):
@@ -213,6 +322,39 @@ async def process_day_selection(callback_query: types.CallbackQuery):
         logger.error(f"Ошибка при выборе дня: {e}", exc_info=True)
         await callback_query.answer("Произошла ошибка. Попробуйте позже.")
 
+# Обработчики текстовых команд
+@dp.message(lambda message: message.text == "🏋️‍♂️ Программа тренировок")
+async def show_workout(message: types.Message):
+    await workout_command(message)
+
+@dp.message(lambda message: message.text == "➕ Добавить упражнение")
+async def add_exercise(message: types.Message, state: FSMContext):
+    await add_exercise_command(message, state)
+
+@dp.message(lambda message: message.text == "📋 Мои упражнения")
+async def view_exercises(message: types.Message):
+    await view_exercises_command(message)
+
+@dp.message(lambda message: message.text == "❌ Удалить упражнение")
+async def delete_exercise(message: types.Message):
+    await delete_exercise_command(message)
+
+@dp.message(lambda message: message.text == "📊 Статистика")
+async def show_stats(message: types.Message):
+    await stats_command(message)
+
+@dp.message(lambda message: message.text == "📝 Редактировать программу")
+async def edit_workout(message: types.Message):
+    await edit_workout_command(message)
+
+@dp.message(lambda message: message.text == "💬 Обратная связь")
+async def show_feedback(message: types.Message):
+    await feedback_command(message)
+
+@dp.message(lambda message: message.text == "ℹ️ Помощь")
+async def show_help(message: types.Message):
+    await help_command(message)
+
 @dp.message(Command("help"))
 async def help_command(message: types.Message):
     try:
@@ -222,10 +364,15 @@ async def help_command(message: types.Message):
             "/workout - Показать программу тренировок\n"
             "/stats - Статистика и прогресс\n\n"
             "📝 Управление:\n"
-            "/edit_program - Редактировать программу\n"
-            "/register - Зарегистрироваться\n\n"
+            "/goals - Управление целями\n"
+            "/calendar - Календарь тренировок\n"
+            "/reminders - Настройка напоминаний\n\n"
+            "🏆 Достижения:\n"
+            "/achievements - Ваши достижения\n"
+            "/leaderboard - Таблица лидеров\n\n"
             "💬 Обратная связь:\n"
-            "/feedback - Оставить отзыв или пожелание\n\n"
+            "/feedback - Оставить отзыв\n"
+            "/donate - Поддержать проект\n\n"
             "ℹ️ Информация:\n"
             "/help - Показать это сообщение\n\n"
             f"По всем вопросам: {ADMIN_USERNAME}"
@@ -664,6 +811,208 @@ async def edit_workout_command(message: types.Message):
     except Exception as e:
         logger.error(f"Ошибка в команде edit_workout: {e}", exc_info=True)
         await message.reply("Произошла ошибка. Попробуйте позже.")
+
+# Обработчики целей
+@dp.message(Command("goals"))
+async def goals_command(message: types.Message):
+    try:
+        builder = InlineKeyboardBuilder()
+        builder.button(text="🎯 Поставить цель", callback_data="set_goal")
+        builder.button(text="📊 Мои цели", callback_data="view_goals")
+        builder.button(text="✅ Достигнутые цели", callback_data="completed_goals")
+        builder.adjust(1)
+        
+        await message.reply(
+            "🎯 Управление целями:\n\n"
+            "• Ставьте конкретные цели\n"
+            "• Отслеживайте прогресс\n"
+            "• Получайте награды за достижения",
+            reply_markup=builder.as_markup()
+        )
+    except Exception as e:
+        logger.error(f"Ошибка в команде /goals: {e}", exc_info=True)
+        await message.reply("Произошла ошибка. Попробуйте позже.")
+
+@dp.callback_query(lambda c: c.data == "set_goal")
+async def process_set_goal(callback_query: types.CallbackQuery, state: FSMContext):
+    try:
+        builder = InlineKeyboardBuilder()
+        builder.button(text="💪 Вес в упражнении", callback_data="goal_exercise_weight")
+        builder.button(text="⚖️ Вес тела", callback_data="goal_body_weight")
+        builder.button(text="🏋️‍♂️ Объем тренировок", callback_data="goal_volume")
+        builder.adjust(1)
+        
+        await state.set_state(GoalStates.waiting_for_type)
+        await callback_query.message.edit_text(
+            "🎯 Выберите тип цели:",
+            reply_markup=builder.as_markup()
+        )
+    except Exception as e:
+        logger.error(f"Ошибка при выборе типа цели: {e}", exc_info=True)
+        await callback_query.answer("Произошла ошибка. Попробуйте позже.")
+
+# Календарь тренировок
+@dp.message(Command("calendar"))
+async def calendar_command(message: types.Message):
+    try:
+        user_id = str(message.from_user.id)
+        today = datetime.now()
+        
+        # Получаем тренировки на неделю
+        start_week = today - timedelta(days=today.weekday())
+        end_week = start_week + timedelta(days=6)
+        
+        calendar_text = "📅 Календарь тренировок:\n\n"
+        
+        for i in range(7):
+            current_date = start_week + timedelta(days=i)
+            day_name = days_of_week[current_date.weekday()]
+            
+            if day_name in workout_data:
+                exercises = workout_data[day_name]
+                exercise_names = [ex.name for ex in exercises]
+                status = "✅" if current_date.date() < today.date() else "⏳"
+            else:
+                exercise_names = ["Отдых"]
+                status = "💤"
+                
+            calendar_text += f"{status} {day_name}: {', '.join(exercise_names)}\n"
+        
+        builder = InlineKeyboardBuilder()
+        builder.button(text="📝 Запланировать", callback_data="schedule_workout")
+        builder.button(text="🔄 Обновить", callback_data="refresh_calendar")
+        builder.adjust(2)
+        
+        await message.reply(
+            calendar_text,
+            reply_markup=builder.as_markup()
+        )
+        
+    except Exception as e:
+        logger.error(f"Ошибка в команде /calendar: {e}", exc_info=True)
+        await message.reply("Произошла ошибка. Попробуйте позже.")
+
+# Обработчик напоминаний
+@dp.message(Command("reminders"))
+async def reminders_command(message: types.Message):
+    try:
+        builder = InlineKeyboardBuilder()
+        builder.button(text="⏰ Установить напоминание", callback_data="set_reminder")
+        builder.button(text="📝 Мои напоминания", callback_data="view_reminders")
+        builder.button(text="❌ Удалить напоминания", callback_data="delete_reminders")
+        builder.adjust(1)
+        
+        await message.reply(
+            "⏰ Управление напоминаниями:\n\n"
+            "• Установите время тренировок\n"
+            "• Получайте уведомления\n"
+            "• Не пропускайте занятия",
+            reply_markup=builder.as_markup()
+        )
+    except Exception as e:
+        logger.error(f"Ошибка в команде /reminders: {e}", exc_info=True)
+        await message.reply("Произошла ошибка. Попробуйте позже.")
+
+@dp.callback_query(lambda c: c.data == "set_reminder")
+async def process_set_reminder(callback_query: types.CallbackQuery, state: FSMContext):
+    try:
+        builder = InlineKeyboardBuilder()
+        # Добавляем популярные времена для тренировок
+        times = ["07:00", "09:00", "12:00", "15:00", "18:00", "20:00"]
+        for time in times:
+            builder.button(text=f"⏰ {time}", callback_data=f"reminder_time_{time}")
+        builder.button(text="🕐 Другое время", callback_data="custom_time")
+        builder.adjust(2)
+        
+        await state.set_state(ReminderStates.waiting_for_time)
+        await callback_query.message.edit_text(
+            "⏰ Выберите время для напоминаний:",
+            reply_markup=builder.as_markup()
+        )
+    except Exception as e:
+        logger.error(f"Ошибка при установке напоминания: {e}", exc_info=True)
+        await callback_query.answer("Произошла ошибка. Попробуйте позже.")
+
+# Функции для работы с напоминаниями
+async def save_reminder(user_id: str, reminder_data: dict):
+    try:
+        reminder_data['created_at'] = datetime.now()
+        reminder_data['status'] = 'active'
+        db.collection('reminders').add({
+            'user_id': user_id,
+            **reminder_data
+        })
+        return True
+    except Exception as e:
+        logger.error(f"Ошибка сохранения напоминания: {e}")
+        return False
+
+async def get_user_reminders(user_id: str):
+    try:
+        reminders = db.collection('reminders')\
+            .where('user_id', '==', user_id)\
+            .where('status', '==', 'active')\
+            .stream()
+        return [reminder.to_dict() for reminder in reminders]
+    except Exception as e:
+        logger.error(f"Ошибка получения напоминаний: {e}")
+        return []
+
+# Обработка платежей и запуск бота
+@dp.callback_query(lambda c: c.data.startswith("paid_"))
+async def process_payment_confirmation(callback_query: types.CallbackQuery):
+    try:
+        option_id = callback_query.data.split("_")[1]
+        user_id = str(callback_query.from_user.id)
+        username = callback_query.from_user.username
+        
+        # Сохраняем информацию о платеже
+        payment_data = {
+            'user_id': user_id,
+            'username': username,
+            'option': option_id,
+            'amount': DONATION_OPTIONS[option_id]['amount'],
+            'status': 'pending',
+            'date': datetime.now()
+        }
+        
+        db.collection('donations').add(payment_data)
+        
+        # Уведомляем администратора
+        admin_text = (
+            f"💰 Новый донат!\n\n"
+            f"От: @{username}\n"
+            f"Сумма: {payment_data['amount']}₽\n"
+            f"Тип: {DONATION_OPTIONS[option_id]['description']}"
+        )
+        
+        builder = InlineKeyboardBuilder()
+        builder.button(
+            text="✅ Подтвердить",
+            callback_data=f"confirm_payment_{user_id}_{option_id}"
+        )
+        builder.button(
+            text="❌ Отклонить",
+            callback_data=f"reject_payment_{user_id}_{option_id}"
+        )
+        builder.adjust(2)
+        
+        await bot.send_message(
+            ADMIN_ID,
+            admin_text,
+            reply_markup=builder.as_markup()
+        )
+        
+        # Отвечаем пользователю
+        await callback_query.message.edit_text(
+            "✅ Спасибо за поддержку!\n\n"
+            "Администратор проверит платеж и активирует все преимущества.\n"
+            "Вы получите уведомление, когда это произойдет! 🎉"
+        )
+        
+    except Exception as e:
+        logger.error(f"Ошибка при подтверждении оплаты: {e}", exc_info=True)
+        await callback_query.answer("Произошла ошибка. Попробуйте позже.")
 
 # Запуск бота
 async def main():
