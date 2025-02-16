@@ -89,3 +89,5 @@ remoteconfig.template.json
 database.rules.json
 app.py
 workout_data.py
+firebase_config.json
+next-step.json
