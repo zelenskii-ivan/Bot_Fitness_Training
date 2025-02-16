@@ -13,7 +13,7 @@ from dotenv import load_dotenv
 import re
 import firebase_admin
 from firebase_admin import credentials, firestore
-from workout_data import Workout, days_of_week, base_weights, workout_data
+from workout_data import Workout, days_of_week, base_weights, workout_data, male_workout_data, female_workout_data, male_days, female_days
 from datetime import datetime, timedelta
 import matplotlib.pyplot as plt
 import io
@@ -128,6 +128,7 @@ db = None
 dp = None
 bot = None
 workout_data = None
+current_program = {}  # Для хранения текущей программы пользователя
 
 # Создаем диспетчер сразу
 dp = Dispatcher(storage=MemoryStorage())
@@ -382,12 +383,103 @@ async def process_day_selection(callback_query: types.CallbackQuery):
 
 # Обработчики текстовых команд
 @dp.message(lambda message: message.text == "🏋️‍♂️ Программа тренировок")
-async def show_workout(message: types.Message):
-    await workout_command(message)
+async def show_program_choice(message: types.Message):
+    builder = InlineKeyboardBuilder()
+    builder.button(text="👨 Мужская программа", callback_data="program_male")
+    builder.button(text="👩 Женская программа", callback_data="program_female")
+    builder.adjust(1)
+    
+    await message.reply(
+        "Выберите программу тренировок:",
+        reply_markup=builder.as_markup()
+    )
 
-@dp.message(lambda message: message.text == "➕ Добавить упражнение")
-async def add_exercise(message: types.Message, state: FSMContext):
-    await add_exercise_command(message, state)
+@dp.callback_query(lambda c: c.data.startswith("program_"))
+async def process_program_choice(callback: types.CallbackQuery):
+    program_type = callback.data.split("_")[1]
+    user_id = str(callback.from_user.id)
+    
+    # Сохраняем выбор программы
+    current_program[user_id] = program_type
+    
+    # Выбираем соответствующие данные
+    days = male_days if program_type == "male" else female_days
+    
+    builder = InlineKeyboardBuilder()
+    for day in days:
+        builder.button(text=day, callback_data=f"day_{day}")
+    builder.adjust(1)
+    
+    await callback.message.edit_text(
+        "Выберите день тренировки:",
+        reply_markup=builder.as_markup()
+    )
+
+@dp.callback_query(lambda c: c.data.startswith("day_"))
+async def show_day_exercises(callback: types.CallbackQuery):
+    try:
+        user_id = str(callback.from_user.id)
+        day_name = callback.data.split("_")[1]
+        
+        # Определяем текущую программу пользователя
+        program = male_workout_data if current_program.get(user_id) == "male" else female_workout_data
+        
+        if day_name in program:
+            exercises = program[day_name]
+            message_text = f"🗓 {day_name}:\n\n"
+            
+            for i, exercise in enumerate(exercises, 1):
+                message_text += (
+                    f"{i}. {exercise.name}\n"
+                    f"   Подходы: {exercise.sets}\n"
+                    f"   Повторения: {exercise.reps}\n"
+                    f"   Вес: {exercise.weight} кг\n\n"
+                )
+                
+            builder = InlineKeyboardBuilder()
+            for i, exercise in enumerate(exercises, 1):
+                builder.button(
+                    text=f"✏️ {exercise.name}", 
+                    callback_data=f"edit_{day_name}_{i-1}"
+                )
+            builder.adjust(1)
+            
+            await callback.message.edit_text(
+                message_text,
+                reply_markup=builder.as_markup()
+            )
+    except Exception as e:
+        logger.error(f"Ошибка при показе упражнений: {e}")
+        await callback.answer("Произошла ошибка. Попробуйте позже.")
+
+@dp.callback_query(lambda c: c.data.startswith("edit_"))
+async def edit_exercise(callback: types.CallbackQuery):
+    try:
+        user_id = str(callback.from_user.id)
+        _, day_name, exercise_idx = callback.data.split("_")
+        exercise_idx = int(exercise_idx)
+        
+        # Определяем текущую программу пользователя
+        program = male_workout_data if current_program.get(user_id) == "male" else female_workout_data
+        
+        if day_name in program:
+            exercise = program[day_name][exercise_idx]
+            
+            builder = InlineKeyboardBuilder()
+            builder.button(text="Вес", callback_data=f"change_weight_{day_name}_{exercise_idx}")
+            builder.button(text="Повторения", callback_data=f"change_reps_{day_name}_{exercise_idx}")
+            builder.adjust(2)
+            
+            await callback.message.edit_text(
+                f"📝 Редактирование упражнения: {exercise.name}\n"
+                f"Текущий вес: {exercise.weight} кг\n"
+                f"Текущие повторения: {exercise.reps}\n\n"
+                "Что хотите изменить?",
+                reply_markup=builder.as_markup()
+            )
+    except Exception as e:
+        logger.error(f"Ошибка при редактировании: {e}")
+        await callback.answer("Произошла ошибка. Попробуйте позже.")
 
 @dp.message(lambda message: message.text == "📋 Мои упражнения")
 async def view_exercises(message: types.Message):
