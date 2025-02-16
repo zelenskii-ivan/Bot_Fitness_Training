@@ -125,16 +125,25 @@ class ReminderStates(StatesGroup):
 
 # Инициализация Firebase
 def initialize_firebase():
-    """Инициализирует Firebase."""
     try:
-        if not firebase_admin._apps:
+        import json
+        import os
+        
+        # Получаем конфиг из переменной окружения
+        firebase_config = os.getenv('FIREBASE_CONFIG')
+        if firebase_config:
+            config = json.loads(firebase_config)
+            cred = credentials.Certificate(config)
+            firebase_admin.initialize_app(cred)
+            return firestore.client()
+        else:
+            # Если нет переменной окружения, пробуем локальный файл
             cred = credentials.Certificate('firebase_config.json')
             firebase_admin.initialize_app(cred)
-            print("✅ Firebase инициализирован")
-        return firestore.client()
+            return firestore.client()
     except Exception as e:
-        print(f"❌ Ошибка инициализации Firebase: {str(e)}")
-        raise
+        print(f"❌ Ошибка инициализации Firebase: {e}")
+        return None
 
 # Инициализация бота
 def initialize_bot():
