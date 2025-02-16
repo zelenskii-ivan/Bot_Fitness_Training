@@ -321,28 +321,20 @@ async def create_progress_graph(user_id: str, exercise_name: str = None) -> io.B
 # Обработчики команд
 @dp.message(Command("start"))
 async def cmd_start(message: types.Message):
-    try:
-        # Создаем клавиатуру
-        keyboard = ReplyKeyboardMarkup(
-            keyboard=[
-                [KeyboardButton(text="🏋️‍♂️ Тренировки")],
-                [KeyboardButton(text="📅 Календарь")],
-                [KeyboardButton(text="💖 Поддержать")]
-            ],
-            resize_keyboard=True
-        )
-        
-        # Отправляем приветственное сообщение
-        await message.answer(
-            "👋 Привет! Я бот для отслеживания тренировок.\n\n"
-            "Выберите действие:",
-            reply_markup=keyboard
-        )
-        print(f"✅ Команда /start выполнена для пользователя {message.from_user.id}")
-        
-    except Exception as e:
-        print(f"❌ Ошибка в команде /start: {e}")
-        logger.error(f"Ошибка в команде /start: {e}")
+    keyboard = ReplyKeyboardMarkup(
+        keyboard=[
+            [KeyboardButton(text="🏋️‍♂️ Тренировки")],
+            [KeyboardButton(text="📅 Календарь")],
+            [KeyboardButton(text="💖 Поддержать")]
+        ],
+        resize_keyboard=True
+    )
+    
+    await message.answer(
+        "👋 Привет! Я бот для отслеживания тренировок.\n\n"
+        "Выберите действие:",
+        reply_markup=keyboard
+    )
 
 @dp.message(Command("workout"))
 async def workout_command(message: types.Message):
