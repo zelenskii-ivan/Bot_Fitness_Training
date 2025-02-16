@@ -129,6 +129,9 @@ dp = None
 bot = None
 workout_data = None
 
+# Создаем диспетчер сразу
+dp = Dispatcher(storage=MemoryStorage())
+
 # Инициализация Firebase
 def initialize_firebase():
     try:
@@ -217,13 +220,15 @@ def get_main_keyboard() -> ReplyKeyboardMarkup:
 # Основная инициализация
 async def main():
     try:
-        global db, dp, bot, workout_data
+        global db, bot, workout_data
         print("\n🚀 Начало инициализации...")
         db = initialize_firebase()
         bot = await initialize_bot()
-        dp = Dispatcher(storage=MemoryStorage())
         workout_data = {day: [] for day in days_of_week}
         print("✅ Бот успешно инициализирован")
+        
+        # Запускаем поллинг
+        await dp.start_polling(bot)
     except Exception as e:
         print(f"❌ Критическая ошибка: {type(e).__name__}: {e}")
         logger.error(f"Ошибка инициализации: {e}")
