@@ -2,7 +2,6 @@ from aiogram import Router, types, F
 from aiogram.filters import Command
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 import logging
-from database import get_user_data, db
 from handlers.premium import check_premium
 
 router = Router(name='nutrition')
