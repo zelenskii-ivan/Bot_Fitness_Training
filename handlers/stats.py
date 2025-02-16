@@ -19,11 +19,18 @@ async def show_stats(message: types.Message):
         builder.button(text="⚖️ Вес и замеры", callback_data="show_measurements")
         builder.adjust(1)
         
+        # Временные данные вместо базы данных
+        stats = {
+            "workouts_total": 0,
+            "streak_days": 0,
+            "achievements": 0
+        }
+        
         await message.answer(
-            "📊 Ваша статистика:\n\n"
-            "🏋️‍♂️ Тренировок всего: 0\n"
-            "🔥 Дней подряд: 0\n"
-            "🏆 Достижений: 0\n\n"
+            f"📊 Ваша статистика:\n\n"
+            f"🏋️‍♂️ Тренировок всего: {stats['workouts_total']}\n"
+            f"🔥 Дней подряд: {stats['streak_days']}\n"
+            f"🏆 Достижений: {stats['achievements']}\n\n"
             "Выберите раздел для подробной информации:",
             reply_markup=builder.as_markup()
         )
