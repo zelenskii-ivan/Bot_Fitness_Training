@@ -123,6 +123,12 @@ class ReminderStates(StatesGroup):
     waiting_for_time = State()
     waiting_for_days = State()
 
+# Глобальные переменные
+db = None
+dp = None
+bot = None
+workout_data = None
+
 # Инициализация Firebase
 def initialize_firebase():
     try:
@@ -165,12 +171,27 @@ def initialize_firebase():
         return None
 
 # Инициализация бота
-def initialize_bot():
-    """Инициализирует Telegram-бота."""
-    token = os.getenv("BOT_TOKEN")
-    if not token:
-        raise ValueError("Переменная окружения BOT_TOKEN не найдена.")
-    return Bot(token=token)
+async def initialize_bot():
+    try:
+        token = os.getenv('BOT_TOKEN')
+        if not token:
+            raise ValueError("BOT_TOKEN не найден в переменных окружения")
+            
+        print(f"🔑 Токен получен (первые 5 символов: {token[:5]}...)")
+        bot = Bot(token=token)
+        
+        # Проверяем валидность токена
+        try:
+            bot_info = await bot.get_me()
+            print(f"✅ Бот успешно инициализирован: @{bot_info.username}")
+            return bot
+        except Exception as e:
+            print(f"❌ Ошибка проверки токена: {e}")
+            return None
+            
+    except Exception as e:
+        print(f"❌ Ошибка инициализации бота: {e}")
+        return None
 
 # Создание основной клавиатуры
 def get_main_keyboard() -> ReplyKeyboardMarkup:
@@ -194,16 +215,19 @@ def get_main_keyboard() -> ReplyKeyboardMarkup:
     )
 
 # Основная инициализация
-try:
-    print("\n🚀 Начало инициализации...")
-    db = initialize_firebase()
-    bot = initialize_bot()
-    dp = Dispatcher(storage=MemoryStorage())
-    print("✅ Бот успешно инициализирован")
-except Exception as e:
-    print(f"❌ Критическая ошибка: {type(e).__name__}: {e}")
-    logger.error(f"Ошибка инициализации: {e}")
-    exit(1)
+async def main():
+    try:
+        global db, dp, bot, workout_data
+        print("\n🚀 Начало инициализации...")
+        db = initialize_firebase()
+        bot = await initialize_bot()
+        dp = Dispatcher(storage=MemoryStorage())
+        workout_data = {day: [] for day in days_of_week}
+        print("✅ Бот успешно инициализирован")
+    except Exception as e:
+        print(f"❌ Критическая ошибка: {type(e).__name__}: {e}")
+        logger.error(f"Ошибка инициализации: {e}")
+        exit(1)
 
 # Добавим функции для работы с Firebase
 async def save_user_data(user_id: int, data: dict):
@@ -485,7 +509,7 @@ async def process_exercise_weight(message: types.Message, state: FSMContext):
             day="Понедельник"  # По умолчанию
         )
         # Сохраняем в Firebase
-        doc_ref = db.collection('exercises').add(exercise.to_dict())
+        doc_ref = db.collection('exercises').add(exercise.to_data())
         await state.clear()
         await message.reply("✅ Упражнение успешно добавлено!")
     except ValueError:
@@ -1043,32 +1067,41 @@ async def process_payment_confirmation(callback_query: types.CallbackQuery):
         logger.error(f"Ошибка при подтверждении оплаты: {e}", exc_info=True)
         await callback_query.answer("Произошла ошибка. Попробуйте позже.")
 
-# Запуск бота
-async def main():
+@dp.message(lambda message: message.text == "💖 Поддержать")
+async def show_donate(message: types.Message):
     try:
-        print("\n🤖 Запуск бота...")
+        donate_text = (
+            "💖 Поддержать проект\n\n"
+            "Если вам нравится бот, вы можете поддержать его развитие:\n\n"
+            "💳 Карта: 2200 7013 8628 2732\n"
+            "💰 СБП: +7 (989) 289-47-77\n\n"
+            "Спасибо за вашу поддержку! 🙏"
+        )
         
-        # Удаляем все обновления, накопившиеся за время остановки бота
-        await bot.delete_webhook(drop_pending_updates=True)
+        builder = InlineKeyboardBuilder()
+        builder.button(text="💳 Оплатить картой", callback_data="donate_card")
+        builder.button(text="💰 Оплатить по СБП", callback_data="donate_sbp")
+        builder.adjust(1)
         
-        print("✅ Бот успешно запущен")
-        
-        # Запускаем бота
-        await dp.start_polling(bot)
-        
+        await message.reply(
+            donate_text,
+            reply_markup=builder.as_markup()
+        )
     except Exception as e:
-        print(f"❌ Ошибка запуска бота: {e}")
-        logger.error(f"Ошибка запуска: {e}", exc_info=True)
-    finally:
-        print("\n👋 Завершение работы бота...")
-        await bot.session.close()
+        logger.error(f"Ошибка в команде поддержки: {e}", exc_info=True)
+        await message.reply("Произошла ошибка. Попробуйте позже.")
+
+# Добавьте здесь новые обработчики
+@dp.callback_query(lambda c: c.data == "donate_card")
+async def process_card_donation(callback_query: types.CallbackQuery):
+    await callback_query.answer("💳 Переход к оплате картой...")
+    # Здесь можно добавить интеграцию с платежной системой
+
+@dp.callback_query(lambda c: c.data == "donate_sbp")
+async def process_sbp_donation(callback_query: types.CallbackQuery):
+    await callback_query.answer("💰 Переход к оплате через СБП...")
+    # Здесь можно добавить интеграцию с СБП
 
 if __name__ == "__main__":
-    try:
-        asyncio.run(main())
-    except (KeyboardInterrupt, SystemExit):
-        print("\n👋 Бот остановлен")
-    except Exception as e:
-        print(f"❌ Критическая ошибка: {e}")
-        logger.error(f"Критическая ошибка: {e}", exc_info=True)
+    asyncio.run(main())
 
