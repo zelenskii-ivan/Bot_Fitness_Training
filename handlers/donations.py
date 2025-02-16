@@ -40,8 +40,8 @@ async def process_donation(callback: types.CallbackQuery):
     await callback.message.edit_text(
         f"💖 Спасибо за выбор опции {option['description']}!\n\n"
         f"Для оплаты {option['amount']}₽, используйте:\n"
-        "1. СБП по номеру +79XXXXXXXXX\n"
-        "2. Перевод на карту: XXXX XXXX XXXX XXXX\n\n"
+        "1. СБП по номеру +7989-289-47-77\n"
+        "2. Перевод на карту: 2200 7013 8628 2732\n\n"
         "После оплаты нажмите 'Подтвердить'",
         reply_markup=InlineKeyboardBuilder().button(
             text="✅ Подтвердить",
