@@ -1,0 +1,292 @@
+from aiogram import Router, types, F
+from aiogram.filters import Command
+from aiogram.utils.keyboard import InlineKeyboardBuilder
+import logging
+from database import get_user_data, db
+from handlers.premium import check_premium
+
+router = Router(name='nutrition')
+logger = logging.getLogger(__name__)
+
+DIET_TEMPLATES = {
+    "bulk": """
+🏋️‍♂️ План питания для набора массы:
+
+Приём пищи 1 (8:00):
+• Овсянка - 100г
+• Протеин - 30г
+• Банан - 1шт
+• Орехи - 30г
+
+Приём пищи 2 (11:00):
+• Гречка - 100г
+• Куриная грудка - 200г
+• Овощи - 150г
+
+Приём пищи 3 (14:00):
+• Рис - 100г
+• Говядина - 200г
+• Авокадо - 1шт
+
+Приём пищи 4 (17:00):
+• Творог 5% - 200г
+• Мёд - 20г
+• Фрукты - 200г
+
+Приём пищи 5 (20:00):
+• Яйца - 4шт
+• Индейка - 200г
+• Овощи - 200г
+
+Общий калораж: ~3000 ккал
+Белки: 180г
+Жиры: 100г
+Углеводы: 350г
+    """,
+    "cut": """
+✂️ План питания для сушки:
+
+Приём пищи 1 (8:00):
+• Яичные белки - 4шт
+• Овсянка - 50г
+• Протеин - 30г
+
+Приём пищи 2 (11:00):
+• Куриная грудка - 150г
+• Овощи - 200г
+• Рис - 50г
+
+Приём пищи 3 (14:00):
+• Рыба - 200г
+• Салат - 150г
+• Гречка - 50г
+
+Приём пищи 4 (17:00):
+• Творог 0% - 200г
+• Ягоды - 100г
+
+Приём пищи 5 (20:00):
+• Индейка - 150г
+• Овощи - 200г
+
+Общий калораж: ~1800 ккал
+Белки: 160г
+Жиры: 40г
+Углеводы: 150г
+    """
+}
+
+async def generate_diet_plan(user_data: dict) -> str:
+    """Генерирует план питания"""
+    goal = user_data.get('goal', 'набор массы')
+    
+    if 'набор' in goal.lower():
+        return DIET_TEMPLATES['bulk']
+    elif 'сушка' in goal.lower() or 'похуд' in goal.lower():
+        return DIET_TEMPLATES['cut']
+    else:
+        return """🏋️‍♂️ План питания для похудения:
+
+{ Приём пищи 1 (8:00):
+
+Овсянка - 50г
+Яичные белки - 3шт
+Яблоко - 1шт
+Приём пищи 2 (11:00):
+
+Куриная грудка - 150г
+Овощи (например, брокколи, огурцы, помидоры) - 200г
+Киноа - 50г
+Приём пищи 3 (14:00):
+
+Рыба (например, лосось или минтай) - 150г
+Салат из свежих овощей с оливковым маслом - 150г
+Бурый рис - 50г
+Приём пищи 4 (17:00):
+
+Творог 0% - 150г
+Грецкие орехи - 20г
+Ягоды (например, черника или клубника) - 100г
+Приём пищи 5 (20:00):
+
+Индейка - 150г
+Овощи на пару (например, кабачки, морковь) - 200г
+Общий калораж: ~1800-2000 ккал
+Белки: 150-160г
+Жиры: 50-60г
+Углеводы: 150-180г""" 
+
+@router.message(F.text == "🍽 Трекер питания")
+async def show_nutrition(message: types.Message):
+    builder = InlineKeyboardBuilder()
+    builder.button(text="📝 Дневник питания", callback_data="food_diary")
+    builder.button(text="🥗 Рецепты", callback_data="recipes")
+    builder.button(text="📊 Калькулятор КБЖУ", callback_data="calc_kcal")
+    builder.adjust(1)
+    
+    await message.answer(
+        "🍽 Трекер питания\n\n"
+        "• Ведите дневник питания\n"
+        "• Считайте калории\n"
+        "• Следите за прогрессом",
+        reply_markup=builder.as_markup()
+    )
+
+@router.callback_query(F.data == "meal_plan")
+async def show_diet_goals(callback: types.CallbackQuery):
+    builder = InlineKeyboardBuilder()
+    builder.button(text="🎯 Набор массы", callback_data="diet_bulk")
+    builder.button(text="✂️ Сушка", callback_data="diet_cut")
+    builder.button(text="⚖️ Поддержание", callback_data="diet_maintain")
+    builder.button(text="🔙 Назад", callback_data="back_to_nutrition")
+    builder.adjust(1)
+    
+    await callback.message.edit_text(
+        "🥗 Выберите цель диеты:",
+        reply_markup=builder.as_markup()
+    )
+
+@router.callback_query(F.data.startswith("diet_"))
+async def show_diet_plan(callback: types.CallbackQuery):
+    diet_type = callback.data.split('_')[1]
+    
+    if diet_type not in DIET_TEMPLATES:
+        await callback.message.edit_text("⚠️ План питания в разработке")
+        return
+        
+    builder = InlineKeyboardBuilder()
+    builder.button(text="💾 Сохранить план", callback_data=f"save_diet_{diet_type}")
+    builder.button(text="🔙 Назад", callback_data="meal_plan")
+    builder.adjust(1)
+    
+    await callback.message.edit_text(
+        DIET_TEMPLATES[diet_type],
+        reply_markup=builder.as_markup()
+    )
+
+@router.callback_query(lambda c: c.data == "show_supplements")
+async def show_supplements(callback: types.CallbackQuery):
+    text = (
+        "💊 Рекомендуемые добавки:\n\n"
+        "1. Основные:\n"
+        "   • Протеин 🥛\n"
+        "   • Креатин 💪\n"
+        "   • Витамины и минералы 🍎\n\n"
+        "2. Дополнительные:\n"
+        "   • BCAA 🔄\n"
+        "   • Омега-3 🐟\n"
+        "   • Предтреник ⚡️\n\n"
+        "❗️ Помните: добавки не заменяют правильное питание"
+    )
+    
+    builder = InlineKeyboardBuilder()
+    builder.button(text="📝 Подробнее о добавках", callback_data="supplements_info")
+    builder.button(text="🔙 Назад", callback_data="back_to_nutrition")
+    builder.adjust(1)
+    
+    await callback.message.edit_text(text, reply_markup=builder.as_markup())
+
+@router.callback_query(lambda c: c.data == "show_pharma")
+async def show_pharma(callback: types.CallbackQuery):
+    # Проверяем премиум-доступ
+    if not await check_premium(callback.from_user.id, 'pharma_info'):
+        builder = InlineKeyboardBuilder()
+        builder.button(text="💎 Получить доступ", callback_data="buy_premium_pharma_info")
+        builder.button(text="🔙 Назад", callback_data="back_to_nutrition")
+        builder.adjust(1)
+        
+        await callback.message.edit_text(
+            "🔒 Этот раздел доступен только премиум-пользователям\n\n"
+            "Получите доступ к информации о фармакологии и продвинутым рекомендациям!",
+            reply_markup=builder.as_markup()
+        )
+        return
+    
+    text = (
+        "⚠️ Важное предупреждение:\n\n"
+        "Использование фармакологических препаратов:\n"
+        "1. Требует консультации с врачом\n"
+        "2. Может иметь серьезные побочные эффекты\n"
+        "3. Запрещено в некоторых видах спорта\n\n"
+        "❗️ Рекомендуем сначала достичь максимума натурально"
+    )
+    
+    builder = InlineKeyboardBuilder()
+    builder.button(text="📚 Узнать больше", callback_data="pharma_info")
+    builder.button(text="🔙 Назад", callback_data="back_to_nutrition")
+    builder.adjust(1)
+    
+    await callback.message.edit_text(text, reply_markup=builder.as_markup())
+
+@router.callback_query(F.data == "individual_diet")
+async def show_individual_diet(callback: types.CallbackQuery):
+    user_id = callback.from_user.id
+    
+    if not await check_premium(user_id, "individual_diet"):
+        builder = InlineKeyboardBuilder()
+        builder.button(text="💎 Получить премиум", callback_data="get_premium")
+        builder.button(text="🔙 Назад", callback_data="back_to_nutrition")
+        builder.adjust(1)
+        
+        await callback.message.edit_text(
+            "⭐️ Индивидуальные планы питания доступны только в премиум-версии!\n\n"
+            "Преимущества:\n"
+            "• Персональный расчет КБЖУ\n"
+            "• Учет ваших предпочтений\n"
+            "• Корректировка плана питания\n"
+            "• Консультации диетолога",
+            reply_markup=builder.as_markup()
+        )
+        return
+    
+    # Код для премиум-пользователей
+    builder = InlineKeyboardBuilder()
+    builder.button(text="🔄 Сгенерировать план", callback_data="generate_diet")
+    builder.button(text="👨‍⚕️ Консультация", callback_data="diet_consult")
+    builder.button(text="🔙 Назад", callback_data="back_to_nutrition")
+    builder.adjust(1)
+    
+    await callback.message.edit_text(
+        "🥗 Индивидуальный план питания\n\n"
+        "• Укажите свои цели\n"
+        "• Отметьте предпочтения\n"
+        "• Получите персональный план",
+        reply_markup=builder.as_markup()
+    )
+
+@router.callback_query(F.data == "pharma_info")
+async def show_pharma_info(callback: types.CallbackQuery):
+    user_id = callback.from_user.id
+    
+    if not await check_premium(user_id, "pharma"):
+        builder = InlineKeyboardBuilder()
+        builder.button(text="💎 Получить премиум", callback_data="get_premium")
+        builder.button(text="🔙 Назад", callback_data="back_to_nutrition")
+        builder.adjust(1)
+        
+        await callback.message.edit_text(
+            "⭐️ Раздел фармакологии доступен только в премиум-версии!\n\n"
+            "В разделе вы найдете:\n"
+            "• Безопасные препараты\n"
+            "• Схемы приема\n"
+            "• Консультации специалиста\n"
+            "• Анализ рисков",
+            reply_markup=builder.as_markup()
+        )
+        return
+    
+    # Код для премиум-пользователей
+    builder = InlineKeyboardBuilder()
+    builder.button(text="📚 База знаний", callback_data="pharma_base")
+    builder.button(text="👨‍⚕️ Консультация", callback_data="pharma_consult")
+    builder.button(text="🔙 Назад", callback_data="back_to_nutrition")
+    builder.adjust(1)
+    
+    await callback.message.edit_text(
+        "💊 Фармакология\n\n"
+        "⚠️ Важно: вся информация предоставляется\n"
+        "исключительно в образовательных целях.\n\n"
+        "Перед применением необходима\n"
+        "консультация специалиста!",
+        reply_markup=builder.as_markup()
+    ) 
