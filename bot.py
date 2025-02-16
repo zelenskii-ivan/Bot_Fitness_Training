@@ -19,6 +19,8 @@ import matplotlib.pyplot as plt
 import io
 import pandas as pd
 from handlers import donations, goals, reminders, stats, admin
+from config import BOT_TOKEN, ADMIN_ID
+from logger import logger
 
 # Настройка логирования
 logger = logging.getLogger(__name__)
@@ -28,7 +30,6 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(
 load_dotenv()
 
 # Константы
-ADMIN_ID = os.getenv("ADMIN_ID", "5004718978")
 ADMIN_USERNAME = "@Zelenskii_ivan"
 
 # Константы для донатов
@@ -177,7 +178,7 @@ def initialize_firebase():
 # Инициализация бота
 async def initialize_bot():
     try:
-        token = os.getenv('BOT_TOKEN')
+        token = BOT_TOKEN
         if not token:
             raise ValueError("BOT_TOKEN не найден в переменных окружения")
             
