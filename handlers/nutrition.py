@@ -118,19 +118,48 @@ async def generate_diet_plan(user_data: dict) -> str:
 
 @router.message(F.text == "🍽 Трекер питания")
 async def show_nutrition(message: types.Message):
-    builder = InlineKeyboardBuilder()
-    builder.button(text="📝 Дневник питания", callback_data="food_diary")
-    builder.button(text="🥗 Рецепты", callback_data="recipes")
-    builder.button(text="📊 Калькулятор КБЖУ", callback_data="calc_kcal")
-    builder.adjust(1)
-    
-    await message.answer(
-        "🍽 Трекер питания\n\n"
-        "• Ведите дневник питания\n"
-        "• Считайте калории\n"
-        "• Следите за прогрессом",
-        reply_markup=builder.as_markup()
-    )
+    try:
+        builder = InlineKeyboardBuilder()
+        builder.button(text="📝 Дневник питания", callback_data="food_diary")
+        builder.button(text="🥗 Рецепты", callback_data="recipes")
+        builder.button(text="📊 Калькулятор КБЖУ", callback_data="calc_kcal")
+        builder.adjust(1)
+        
+        await message.answer(
+            "🍽 Трекер питания\n\n"
+            "• Ведите дневник питания\n"
+            "• Считайте калории\n"
+            "• Следите за прогрессом",
+            reply_markup=builder.as_markup()
+        )
+    except Exception as e:
+        logger.error(f"Error in show_nutrition: {e}")
+        await message.answer("Произошла ошибка. Попробуйте позже.")
+
+@router.callback_query(F.data == "food_diary")
+async def show_food_diary(callback: types.CallbackQuery):
+    try:
+        builder = InlineKeyboardBuilder()
+        builder.button(text="➕ Добавить приём пищи", callback_data="add_meal")
+        builder.button(text="📊 Статистика питания", callback_data="nutrition_stats")
+        builder.button(text="🔙 Назад", callback_data="back_to_nutrition")
+        builder.adjust(1)
+        
+        await callback.message.edit_text(
+            "📝 Дневник питания\n\n"
+            "Сегодня:\n"
+            "🍳 Завтрак: не записан\n"
+            "🥗 Обед: не записан\n"
+            "🍽 Ужин: не записан\n\n"
+            "Калории: 0/2000 ккал",
+            reply_markup=builder.as_markup()
+        )
+    except Exception as e:
+        logger.error(f"Error in show_food_diary: {e}")
+
+@router.callback_query(F.data == "back_to_nutrition")
+async def back_to_nutrition(callback: types.CallbackQuery):
+    await show_nutrition(callback.message)
 
 @router.callback_query(F.data == "meal_plan")
 async def show_diet_goals(callback: types.CallbackQuery):
