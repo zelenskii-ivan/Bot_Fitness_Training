@@ -3,8 +3,13 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-BOT_TOKEN = os.getenv("7845947024:AAGIpLZLQrxWf1WJMrJiTro-FPibaMBvf3I")
-ADMIN_ID = os.getenv("5004718978")
+BOT_TOKEN = "7845947024:AAGIpLZLQrxWf1WJMrJiTro-FPibaMBvf3I"
+ADMIN_ID = "5004718978"
+
+PROGRAM_TYPE = {
+    "male": "Мужская",
+    "female": "Женская"
+}
 
 # Настройки для донатов
 DONATION_OPTIONS = {
