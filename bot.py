@@ -128,19 +128,38 @@ def initialize_firebase():
     try:
         import json
         import os
+        from firebase_admin import credentials, initialize_app, firestore
         
-        # Получаем конфиг из переменной окружения
         firebase_config = os.getenv('FIREBASE_CONFIG')
-        if firebase_config:
-            config = json.loads(firebase_config)
-            cred = credentials.Certificate(config)
+        if not firebase_config:
+            print("❌ FIREBASE_CONFIG не найден в переменных окружения")
+            return None
+            
+        try:
+            # Попытка загрузить JSON
+            config_dict = json.loads(firebase_config)
+            
+            # Проверяем наличие всех необходимых полей
+            required_fields = ['type', 'project_id', 'private_key', 'client_email']
+            for field in required_fields:
+                if field not in config_dict:
+                    print(f"❌ Отсутствует обязательное поле: {field}")
+                    return None
+                    
+            # Исправляем формат private_key если нужно
+            if '\\n' in config_dict['private_key']:
+                config_dict['private_key'] = config_dict['private_key'].replace('\\n', '\n')
+                
+            cred = credentials.Certificate(config_dict)
             firebase_admin.initialize_app(cred)
-            return firestore.client()
-        else:
-            # Если нет переменной окружения, пробуем локальный файл
-            cred = credentials.Certificate('firebase_config.json')
-            firebase_admin.initialize_app(cred)
-            return firestore.client()
+            db = firestore.client()
+            print("✅ Firebase успешно инициализирован")
+            return db
+            
+        except json.JSONDecodeError as e:
+            print(f"❌ Ошибка парсинга JSON: {e}")
+            return None
+            
     except Exception as e:
         print(f"❌ Ошибка инициализации Firebase: {e}")
         return None
