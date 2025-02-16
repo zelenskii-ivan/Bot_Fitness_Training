@@ -1,5 +1,34 @@
 from typing import List, Dict, Optional
 
+# Дни недели
+days_of_week = {
+    0: "Понедельник",
+    1: "Вторник",
+    2: "Среда",
+    3: "Четверг",
+    4: "Пятница",
+    5: "Суббота",
+    6: "Воскресенье"
+}
+
+# Базовые веса
+base_weights = {
+    "male": {
+        "bench_press": 60,
+        "squat": 80,
+        "deadlift": 100
+    },
+    "female": {
+        "bench_press": 30,
+        "squat": 40,
+        "deadlift": 50
+    }
+}
+
+# Дни тренировок
+male_days = ["Понедельник", "Среда", "Пятница"]
+female_days = ["Понедельник", "Среда", "Пятница"]
+
 class Workout:
     def __init__(self, name: str, sets: int, reps: int, weight: float, day: str, completed_weight: Optional[float] = None, completed_reps: Optional[int] = None):
         self.name = name
@@ -32,10 +61,6 @@ class Workout:
             completed_weight=data.get("completed_weight"),
             completed_reps=data.get("completed_reps")
         )
-
-# Дни недели для разных программ
-male_days = ["Понедельник", "Вторник", "Четверг", "Пятница"]
-female_days = ["Понедельник", "Среда", "Пятница"]
 
 # Мужская программа
 male_workout_data = {
