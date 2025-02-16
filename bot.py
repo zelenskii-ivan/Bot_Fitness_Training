@@ -18,6 +18,7 @@ from datetime import datetime, timedelta
 import matplotlib.pyplot as plt
 import io
 import pandas as pd
+from handlers import donations, goals, reminders, stats, admin
 
 # Настройка логирования
 logger = logging.getLogger(__name__)
