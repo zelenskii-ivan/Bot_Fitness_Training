@@ -107,7 +107,11 @@ async def process_payment(callback: types.CallbackQuery):
                 "Стоимость: 999₽/месяц\n\n"
                 "Для оплаты используйте:\n"
                 "1. СБП по номеру +7989-289-47-77\n"
-                "2. Перевод на карту: 2200 7013 8628 2732\n\n"
+                "2. Перевод на карту: 2200 7013 8628 2732\n"
+                "3. Криптовалюта\n"
+                "BTC: bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh\n"
+                "ETH: 0x71C7656EC7ab88b098defB751B7401B5f6d8976F\n"
+                "USDT (TRC20): TPg3gVeaKQf5FyY5rWkjwgqgnH3xqusZNK\n\n"
                 "После оплаты нажмите 'Подтвердить'",
                 reply_markup=builder.as_markup()
             )
