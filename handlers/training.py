@@ -295,4 +295,72 @@ async def mark_workout_done(callback: types.CallbackQuery):
             reply_markup=builder.as_markup()
         )
     except Exception as e:
-        logger.error(f"Error in mark_workout_done: {e}") 
+        logger.error(f"Error in mark_workout_done: {e}")
+
+@router.callback_query(F.data == "workout_progress")
+async def show_workout_progress(callback: types.CallbackQuery):
+    try:
+        builder = InlineKeyboardBuilder()
+        builder.button(text="📊 За неделю", callback_data="progress_week")
+        builder.button(text="📈 За месяц", callback_data="progress_month")
+        builder.button(text="📅 За все время", callback_data="progress_all")
+        builder.button(text="🔙 Назад", callback_data="back_to_training")
+        builder.adjust(2, 1, 1)
+        
+        await callback.message.edit_text(
+            "📊 Прогресс тренировок\n\n"
+            "Статистика:\n"
+            "• Тренировок выполнено: 0\n"
+            "• Дней подряд: 0\n"
+            "• Любимое упражнение: -\n"
+            "• Общее время: 0 часов\n\n"
+            "Выберите период для детальной статистики:",
+            reply_markup=builder.as_markup()
+        )
+    except Exception as e:
+        logger.error(f"Error in show_workout_progress: {e}")
+        await callback.message.edit_text(
+            "❌ Произошла ошибка. Попробуйте позже.",
+            reply_markup=InlineKeyboardBuilder().button(
+                text="🔙 Назад", callback_data="back_to_training"
+            ).as_markup()
+        )
+
+@router.callback_query(F.data.startswith("progress_"))
+async def show_progress_period(callback: types.CallbackQuery):
+    try:
+        period = callback.data.replace("progress_", "")
+        builder = InlineKeyboardBuilder()
+        builder.button(text="📊 Подробнее", callback_data=f"progress_detail_{period}")
+        builder.button(text="🔙 Назад", callback_data="workout_progress")
+        builder.adjust(1)
+        
+        period_text = {
+            "week": "за неделю",
+            "month": "за месяц",
+            "all": "за все время"
+        }
+        
+        await callback.message.edit_text(
+            f"📈 Ваш прогресс {period_text[period]}:\n\n"
+            "Тренировки:\n"
+            "• Выполнено: 0\n"
+            "• Пропущено: 0\n"
+            "• Эффективность: 0%\n\n"
+            "Упражнения:\n"
+            "• Всего подходов: 0\n"
+            "• Общий вес: 0 кг\n"
+            "• Любимое: -\n\n"
+            "Время:\n"
+            "• Тренировок: 0 часов\n"
+            "• Среднее: 0 минут",
+            reply_markup=builder.as_markup()
+        )
+    except Exception as e:
+        logger.error(f"Error in show_progress_period: {e}")
+        await callback.message.edit_text(
+            "❌ Произошла ошибка. Попробуйте позже.",
+            reply_markup=InlineKeyboardBuilder().button(
+                text="🔙 Назад", callback_data="workout_progress"
+            ).as_markup()
+        ) 
