@@ -416,4 +416,108 @@ async def show_nutrition_period(callback: types.CallbackQuery):
             reply_markup=builder.as_markup()
         )
     except Exception as e:
-        logger.error(f"Error in show_nutrition_period: {e}") 
+        logger.error(f"Error in show_nutrition_period: {e}")
+
+@router.callback_query(F.data == "calc_kcal")
+async def show_kcal_calculator(callback: types.CallbackQuery):
+    try:
+        builder = InlineKeyboardBuilder()
+        builder.button(text="👨 Для мужчин", callback_data="calc_male")
+        builder.button(text="👩 Для женщин", callback_data="calc_female")
+        builder.button(text="🔙 Назад", callback_data="back_to_nutrition")
+        builder.adjust(2, 1)
+        
+        await callback.message.edit_text(
+            "📊 Калькулятор КБЖУ\n\n"
+            "Выберите пол для расчета нормы калорий:",
+            reply_markup=builder.as_markup()
+        )
+    except Exception as e:
+        logger.error(f"Error in show_kcal_calculator: {e}")
+
+@router.callback_query(F.data.startswith("select_food_"))
+async def show_food_list(callback: types.CallbackQuery):
+    try:
+        meal_type = callback.data.replace("select_food_", "")
+        meal_names = {
+            "breakfast": "Завтрак",
+            "lunch": "Обед",
+            "dinner": "Ужин",
+            "snack": "Перекус"
+        }
+        
+        builder = InlineKeyboardBuilder()
+        # Добавляем примеры продуктов
+        builder.button(text="🥚 Яичница (150 ккал)", callback_data=f"food_eggs_{meal_type}")
+        builder.button(text="🥣 Овсянка (120 ккал)", callback_data=f"food_oats_{meal_type}")
+        builder.button(text="🥗 Салат (80 ккал)", callback_data=f"food_salad_{meal_type}")
+        builder.button(text="🍗 Куриная грудка (165 ккал)", callback_data=f"food_chicken_{meal_type}")
+        builder.button(text="🔙 Назад", callback_data=f"meal_{meal_type}")
+        builder.adjust(1)
+        
+        await callback.message.edit_text(
+            f"🍽 Выберите продукт для {meal_names[meal_type].lower()}:\n\n"
+            "Нажмите на продукт, чтобы добавить его",
+            reply_markup=builder.as_markup()
+        )
+    except Exception as e:
+        logger.error(f"Error in show_food_list: {e}")
+
+@router.callback_query(F.data.startswith("add_food_"))
+async def add_custom_food(callback: types.CallbackQuery):
+    try:
+        meal_type = callback.data.replace("add_food_", "")
+        meal_names = {
+            "breakfast": "Завтрак",
+            "lunch": "Обед",
+            "dinner": "Ужин",
+            "snack": "Перекус"
+        }
+        
+        builder = InlineKeyboardBuilder()
+        builder.button(text="🔙 Назад", callback_data=f"meal_{meal_type}")
+        builder.adjust(1)
+        
+        await callback.message.edit_text(
+            f"🍽 Добавление продукта в {meal_names[meal_type].lower()}\n\n"
+            "1. Напишите название продукта\n"
+            "2. Укажите вес в граммах\n"
+            "3. Добавьте калорийность\n\n"
+            "Пример:\n"
+            "Куриная грудка 200г 330ккал",
+            reply_markup=builder.as_markup()
+        )
+    except Exception as e:
+        logger.error(f"Error in add_custom_food: {e}")
+
+@router.callback_query(F.data.startswith("food_"))
+async def add_food_item(callback: types.CallbackQuery):
+    try:
+        food_data = callback.data.split("_")
+        food_type = food_data[1]
+        meal_type = food_data[2]
+        
+        foods = {
+            "eggs": {"name": "Яичница", "calories": 150},
+            "oats": {"name": "Овсянка", "calories": 120},
+            "salad": {"name": "Салат", "calories": 80},
+            "chicken": {"name": "Куриная грудка", "calories": 165}
+        }
+        
+        food = foods.get(food_type)
+        if not food:
+            raise ValueError("Unknown food type")
+            
+        builder = InlineKeyboardBuilder()
+        builder.button(text="➕ Добавить еще", callback_data=f"meal_{meal_type}")
+        builder.button(text="📝 К дневнику", callback_data="food_diary")
+        builder.adjust(1)
+        
+        await callback.message.edit_text(
+            f"✅ Добавлено: {food['name']}\n"
+            f"Калории: {food['calories']} ккал\n\n"
+            "Выберите действие:",
+            reply_markup=builder.as_markup()
+        )
+    except Exception as e:
+        logger.error(f"Error in add_food_item: {e}") 
