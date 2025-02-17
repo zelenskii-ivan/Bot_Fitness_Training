@@ -3,6 +3,8 @@ from aiogram.filters import Command
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 import logging
 from handlers.premium import check_premium
+from aiogram.fsm.context import FSMContext
+from aiogram.fsm.state import State, StatesGroup
 
 router = Router(name='nutrition')
 logger = logging.getLogger(__name__)
@@ -74,6 +76,9 @@ DIET_TEMPLATES = {
 Углеводы: 150г
     """
 }
+
+class FoodInput(StatesGroup):
+    waiting_for_food = State()
 
 async def generate_diet_plan(user_data: dict) -> str:
     """Генерирует план питания"""
@@ -464,7 +469,7 @@ async def show_food_list(callback: types.CallbackQuery):
         logger.error(f"Error in show_food_list: {e}")
 
 @router.callback_query(F.data.startswith("add_food_"))
-async def add_custom_food(callback: types.CallbackQuery):
+async def add_custom_food(callback: types.CallbackQuery, state: FSMContext):
     try:
         meal_type = callback.data.replace("add_food_", "")
         meal_names = {
@@ -474,15 +479,19 @@ async def add_custom_food(callback: types.CallbackQuery):
             "snack": "Перекус"
         }
         
+        await state.set_state(FoodInput.waiting_for_food)
+        await state.update_data(meal_type=meal_type)
+        
         builder = InlineKeyboardBuilder()
-        builder.button(text="🔙 Назад", callback_data=f"meal_{meal_type}")
+        builder.button(text="🔙 Отмена", callback_data=f"meal_{meal_type}")
         builder.adjust(1)
         
         await callback.message.edit_text(
             f"🍽 Добавление продукта в {meal_names[meal_type].lower()}\n\n"
-            "1. Напишите название продукта\n"
-            "2. Укажите вес в граммах\n"
-            "3. Добавьте калорийность\n\n"
+            "Напишите в следующем сообщении:\n"
+            "1. Название продукта\n"
+            "2. Вес в граммах\n"
+            "3. Калорийность\n\n"
             "Пример:\n"
             "Куриная грудка 200г 330ккал",
             reply_markup=builder.as_markup()
@@ -490,37 +499,70 @@ async def add_custom_food(callback: types.CallbackQuery):
     except Exception as e:
         logger.error(f"Error in add_custom_food: {e}")
 
-@router.callback_query(F.data.startswith("food_"))
-async def add_food_item(callback: types.CallbackQuery):
+@router.message(FoodInput.waiting_for_food)
+async def process_food_input(message: types.Message, state: FSMContext):
     try:
-        food_data = callback.data.split("_")
-        food_type = food_data[1]
-        meal_type = food_data[2]
+        data = await state.get_data()
+        meal_type = data.get('meal_type')
         
-        foods = {
-            "eggs": {"name": "Яичница", "calories": 150},
-            "oats": {"name": "Овсянка", "calories": 120},
-            "salad": {"name": "Салат", "calories": 80},
-            "chicken": {"name": "Куриная грудка", "calories": 165}
-        }
-        
-        food = foods.get(food_type)
-        if not food:
-            raise ValueError("Unknown food type")
-            
         builder = InlineKeyboardBuilder()
         builder.button(text="➕ Добавить еще", callback_data=f"meal_{meal_type}")
         builder.button(text="📝 К дневнику", callback_data="food_diary")
         builder.adjust(1)
         
-        await callback.message.edit_text(
-            f"✅ Добавлено: {food['name']}\n"
-            f"Калории: {food['calories']} ккал\n\n"
+        await message.answer(
+            f"✅ Продукт добавлен!\n\n"
+            f"Введено: {message.text}\n\n"
             "Выберите действие:",
             reply_markup=builder.as_markup()
         )
+        
+        await state.clear()
     except Exception as e:
-        logger.error(f"Error in add_food_item: {e}")
+        logger.error(f"Error in process_food_input: {e}")
+
+@router.callback_query(F.data.startswith("nutrition_detail_"))
+async def show_nutrition_details(callback: types.CallbackQuery):
+    try:
+        period = callback.data.replace("nutrition_detail_", "")
+        period_names = {
+            "week": "за неделю",
+            "month": "за месяц",
+            "all": "за все время"
+        }
+        
+        builder = InlineKeyboardBuilder()
+        builder.button(text="📊 График", callback_data=f"nutrition_graph_{period}")
+        builder.button(text="📥 Экспорт", callback_data=f"nutrition_export_{period}")
+        builder.button(text="🔙 Назад", callback_data=f"nutrition_{period}")
+        builder.adjust(2, 1)
+        
+        await callback.message.edit_text(
+            f"📊 Подробная статистика {period_names[period]}\n\n"
+            "Калории:\n"
+            "• Среднее: 0 ккал/день\n"
+            "• Максимум: 0 ккал\n"
+            "• Минимум: 0 ккал\n"
+            "• Отклонение: ±0%\n\n"
+            "Макронутриенты:\n"
+            "Белки:\n"
+            "• Среднее: 0 г/день\n"
+            "• Норма: 0%\n\n"
+            "Жиры:\n"
+            "• Среднее: 0 г/день\n"
+            "• Норма: 0%\n\n"
+            "Углеводы:\n"
+            "• Среднее: 0 г/день\n"
+            "• Норма: 0%\n\n"
+            "Режим питания:\n"
+            "• Завтрак: 0%\n"
+            "• Обед: 0%\n"
+            "• Ужин: 0%\n"
+            "• Перекусы: 0%",
+            reply_markup=builder.as_markup()
+        )
+    except Exception as e:
+        logger.error(f"Error in show_nutrition_details: {e}")
 
 @router.callback_query(F.data.startswith("calc_"))
 async def process_kcal_calc(callback: types.CallbackQuery):
