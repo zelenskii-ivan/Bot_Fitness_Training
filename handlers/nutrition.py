@@ -317,4 +317,103 @@ async def show_pharma_info(callback: types.CallbackQuery):
         "Перед применением необходима\n"
         "консультация специалиста!",
         reply_markup=builder.as_markup()
-    ) 
+    )
+
+@router.callback_query(F.data == "add_meal")
+async def process_add_meal(callback: types.CallbackQuery):
+    try:
+        builder = InlineKeyboardBuilder()
+        builder.button(text="🍳 Завтрак", callback_data="meal_breakfast")
+        builder.button(text="🥗 Обед", callback_data="meal_lunch")
+        builder.button(text="🍖 Ужин", callback_data="meal_dinner")
+        builder.button(text="🥪 Перекус", callback_data="meal_snack")
+        builder.button(text="🔙 Назад", callback_data="food_diary")
+        builder.adjust(2, 2, 1)
+        
+        await callback.message.edit_text(
+            "🍽 Добавление приема пищи\n\n"
+            "Выберите тип приема пищи:",
+            reply_markup=builder.as_markup()
+        )
+    except Exception as e:
+        logger.error(f"Error in process_add_meal: {e}")
+
+@router.callback_query(F.data.startswith("meal_"))
+async def process_meal_type(callback: types.CallbackQuery):
+    try:
+        meal_type = callback.data.replace("meal_", "")
+        meal_names = {
+            "breakfast": "Завтрак",
+            "lunch": "Обед",
+            "dinner": "Ужин",
+            "snack": "Перекус"
+        }
+        
+        builder = InlineKeyboardBuilder()
+        builder.button(text="🥗 Выбрать из списка", callback_data=f"select_food_{meal_type}")
+        builder.button(text="➕ Добавить новое", callback_data=f"add_food_{meal_type}")
+        builder.button(text="🔙 Назад", callback_data="add_meal")
+        builder.adjust(1)
+        
+        await callback.message.edit_text(
+            f"🍽 {meal_names[meal_type]}\n\n"
+            "Выберите действие:",
+            reply_markup=builder.as_markup()
+        )
+    except Exception as e:
+        logger.error(f"Error in process_meal_type: {e}")
+
+@router.callback_query(F.data == "nutrition_stats")
+async def show_nutrition_stats(callback: types.CallbackQuery):
+    try:
+        builder = InlineKeyboardBuilder()
+        builder.button(text="📊 За неделю", callback_data="nutrition_week")
+        builder.button(text="📈 За месяц", callback_data="nutrition_month")
+        builder.button(text="📅 За все время", callback_data="nutrition_all")
+        builder.button(text="🔙 Назад", callback_data="food_diary")
+        builder.adjust(2, 1, 1)
+        
+        await callback.message.edit_text(
+            "📊 Статистика питания\n\n"
+            "Сегодня:\n"
+            "• Калории: 0/2000 ккал\n"
+            "• Белки: 0/150 г\n"
+            "• Жиры: 0/67 г\n"
+            "• Углеводы: 0/250 г\n\n"
+            "Выберите период для подробной статистики:",
+            reply_markup=builder.as_markup()
+        )
+    except Exception as e:
+        logger.error(f"Error in show_nutrition_stats: {e}")
+
+@router.callback_query(F.data.startswith("nutrition_"))
+async def show_nutrition_period(callback: types.CallbackQuery):
+    try:
+        period = callback.data.replace("nutrition_", "")
+        period_names = {
+            "week": "за неделю",
+            "month": "за месяц",
+            "all": "за все время"
+        }
+        
+        builder = InlineKeyboardBuilder()
+        builder.button(text="📊 Подробнее", callback_data=f"nutrition_detail_{period}")
+        builder.button(text="🔙 Назад", callback_data="nutrition_stats")
+        builder.adjust(1)
+        
+        await callback.message.edit_text(
+            f"📈 Статистика питания {period_names[period]}\n\n"
+            "Средние показатели:\n"
+            "• Калории: 0 ккал/день\n"
+            "• Белки: 0 г/день\n"
+            "• Жиры: 0 г/день\n"
+            "• Углеводы: 0 г/день\n\n"
+            "Соблюдение нормы:\n"
+            "• Калории: 0%\n"
+            "• Белки: 0%\n"
+            "• Жиры: 0%\n"
+            "• Углеводы: 0%",
+            reply_markup=builder.as_markup()
+        )
+    except Exception as e:
+        logger.error(f"Error in show_nutrition_period: {e}") 
