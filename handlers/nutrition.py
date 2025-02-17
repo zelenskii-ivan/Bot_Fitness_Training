@@ -520,4 +520,85 @@ async def add_food_item(callback: types.CallbackQuery):
             reply_markup=builder.as_markup()
         )
     except Exception as e:
-        logger.error(f"Error in add_food_item: {e}") 
+        logger.error(f"Error in add_food_item: {e}")
+
+@router.callback_query(F.data.startswith("calc_"))
+async def process_kcal_calc(callback: types.CallbackQuery):
+    try:
+        gender = callback.data.replace("calc_", "")
+        
+        if gender not in ["male", "female"]:
+            await callback.message.edit_text("❌ Неверный выбор пола")
+            return
+            
+        builder = InlineKeyboardBuilder()
+        builder.button(text="🏃‍♂️ Низкая активность", callback_data=f"activity_low_{gender}")
+        builder.button(text="🚶‍♂️ Средняя активность", callback_data=f"activity_medium_{gender}")
+        builder.button(text="💪 Высокая активность", callback_data=f"activity_high_{gender}")
+        builder.button(text="🔙 Назад", callback_data="calc_kcal")
+        builder.adjust(1)
+        
+        gender_text = "мужчин" if gender == "male" else "женщин"
+        
+        await callback.message.edit_text(
+            f"📊 Калькулятор КБЖУ для {gender_text}\n\n"
+            "Выберите уровень физической активности:\n\n"
+            "🏃‍♂️ Низкая - сидячая работа, редкие тренировки\n"
+            "🚶‍♂️ Средняя - умеренная активность, 2-3 тренировки в неделю\n"
+            "💪 Высокая - активный образ жизни, 4+ тренировок в неделю",
+            reply_markup=builder.as_markup()
+        )
+    except Exception as e:
+        logger.error(f"Error in process_kcal_calc: {e}")
+
+@router.callback_query(F.data.startswith("activity_"))
+async def process_activity_level(callback: types.CallbackQuery):
+    try:
+        data = callback.data.split("_")
+        activity = data[1]
+        gender = data[2]
+        
+        calories = {
+            "male": {
+                "low": 2200,
+                "medium": 2500,
+                "high": 2800
+            },
+            "female": {
+                "low": 1800,
+                "medium": 2000,
+                "high": 2200
+            }
+        }
+        
+        activity_names = {
+            "low": "низкой",
+            "medium": "средней",
+            "high": "высокой"
+        }
+        
+        gender_text = "мужчин" if gender == "male" else "женщин"
+        cal = calories[gender][activity]
+        protein = int(cal * 0.3 / 4)  # 30% от калорий
+        fats = int(cal * 0.25 / 9)    # 25% от калорий
+        carbs = int(cal * 0.45 / 4)   # 45% от калорий
+        
+        builder = InlineKeyboardBuilder()
+        builder.button(text="📝 Сохранить норму", callback_data=f"save_norm_{cal}")
+        builder.button(text="🔄 Пересчитать", callback_data="calc_kcal")
+        builder.button(text="🔙 Назад", callback_data=f"calc_{gender}")
+        builder.adjust(1)
+        
+        await callback.message.edit_text(
+            f"📊 Расчет КБЖУ для {gender_text}\n"
+            f"При {activity_names[activity]} активности:\n\n"
+            f"Калории: {cal} ккал\n"
+            f"Белки: {protein}г\n"
+            f"Жиры: {fats}г\n"
+            f"Углеводы: {carbs}г\n\n"
+            "Это базовые рекомендации. Для точного расчета\n"
+            "необходима консультация специалиста.",
+            reply_markup=builder.as_markup()
+        )
+    except Exception as e:
+        logger.error(f"Error in process_activity_level: {e}") 
