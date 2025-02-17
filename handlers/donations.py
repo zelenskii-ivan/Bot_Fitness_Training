@@ -2,8 +2,10 @@ from aiogram import Router, F, types
 from aiogram.filters import Command
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 from config import DONATION_OPTIONS  # Импортируем настройки донатов
+import logging
 
 router = Router(name='donations')
+logger = logging.getLogger(__name__)
 
 @router.message(Command("donate"))
 async def donate_command(message: types.Message):
@@ -24,25 +26,40 @@ async def donate_command(message: types.Message):
 
 @router.callback_query(F.data.startswith("donate_"))
 async def process_donation(callback: types.CallbackQuery):
-    option_id = callback.data.split("_")[1]
-    if option_id == "custom":
+    try:
+        option_id = callback.data.split("_")[1]
+        if option_id == "custom":
+            await callback.message.edit_text(
+                "💎 Введите желаемую сумму поддержки в рублях:"
+            )
+            return
+        
+        # Проверяем, что опция существует
+        if option_id not in DONATION_OPTIONS:
+            await callback.message.edit_text("❌ Ошибка: неверная опция")
+            return
+            
+        option = DONATION_OPTIONS[option_id]
+        builder = InlineKeyboardBuilder()
+        builder.button(text="✅ Подтвердить", callback_data=f"confirm_donate_{option_id}")
+        builder.button(text="🔙 Назад", callback_data="back_to_donate")
+        builder.adjust(1)
+        
         await callback.message.edit_text(
-            "💎 Введите желаемую сумму поддержки в рублях:"
+            f"💖 Спасибо за выбор опции {option['description']}!\n\n"
+            f"Для оплаты {option['amount']}₽, используйте:\n"
+            "1. СБП по номеру +7989-289-47-77\n"
+            "2. Перевод на карту: 2200 7013 8628 2732\n\n"
+            "После оплаты нажмите 'Подтвердить'",
+            reply_markup=builder.as_markup()
         )
-        return
-    
-    option = DONATION_OPTIONS[option_id]
-    await callback.message.edit_text(
-        f"💖 Спасибо за выбор опции {option['description']}!\n\n"
-        f"Для оплаты {option['amount']}₽, используйте:\n"
-        "1. СБП по номеру +7989-289-47-77\n"
-        "2. Перевод на карту: 2200 7013 8628 2732\n\n"
-        "После оплаты нажмите 'Подтвердить'",
-        reply_markup=InlineKeyboardBuilder().button(
-            text="✅ Подтвердить",
-            callback_data=f"confirm_donate_{option_id}"
-        ).as_markup()
-    )
+        
+        # Логируем для отладки
+        logger.info(f"Processing donation: option_id={option_id}, amount={option['amount']}")
+        
+    except Exception as e:
+        logger.error(f"Error in process_donation: {e}")
+        await callback.message.edit_text("❌ Произошла ошибка. Попробуйте позже.")
 
 @router.message(F.text == "💖 Поддержать")
 async def show_donation_options(message: types.Message):
