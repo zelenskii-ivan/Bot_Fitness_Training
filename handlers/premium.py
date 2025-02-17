@@ -84,24 +84,37 @@ async def back_to_premium(callback: types.CallbackQuery):
 
 @router.callback_query(F.data.startswith("pay_"))
 async def process_payment(callback: types.CallbackQuery):
-    payment_type = callback.data.replace("pay_", "").replace("_premium", "")
-    
-    if payment_type == "card":
+    try:
+        payment_type = callback.data.replace("pay_", "").replace("_premium", "")
+        builder = InlineKeyboardBuilder()
+        builder.button(text="✅ Подтвердить", callback_data=f"confirm_premium_{payment_type}")
+        builder.button(text="🔙 Назад", callback_data="buy_premium")
+        builder.adjust(1)
+        
+        if payment_type == "card":
+            await callback.message.edit_text(
+                "💳 Оплата премиум-подписки\n\n"
+                "Стоимость: 999₽/месяц\n\n"
+                "Для оплаты используйте:\n"
+                "1. СБП по номеру +7989-289-47-77\n"
+                "2. Перевод на карту: 2200 7013 8628 2732\n\n"
+                "После оплаты нажмите 'Подтвердить'",
+                reply_markup=builder.as_markup()
+            )
+        elif payment_type == "crypto":
+            await callback.message.edit_text(
+                "💰 Оплата премиум-подписки\n\n"
+                "Стоимость: 999₽/месяц\n\n"
+                "Для оплаты используйте:\n"
+                "1. СБП по номеру +7989-289-47-77\n"
+                "2. Перевод на карту: 2200 7013 8628 2732\n\n"
+                "После оплаты нажмите 'Подтвердить'",
+                reply_markup=builder.as_markup()
+            )
+    except Exception as e:
+        logger.error(f"Error in process_payment: {e}")
         await callback.message.edit_text(
-            "💳 Оплата картой\n\n"
-            "Для оплаты картой перейдите по ссылке:\n"
-            "https://t.me/Zelenskii_ivan\n\n"
-            "После оплаты напишите в личные сообщения для активации премиум-доступа.",
-            reply_markup=InlineKeyboardBuilder().button(
-                text="🔙 Назад", callback_data="buy_premium"
-            ).as_markup()
-        )
-    elif payment_type == "crypto":
-        await callback.message.edit_text(
-            "💰 Оплата криптовалютой\n\n"
-            "Для оплаты криптовалютой напишите в личные сообщения:\n"
-            "https://t.me/Zelenskii_ivan\n\n"
-            "Мы предоставим актуальные реквизиты для оплаты.",
+            "❌ Произошла ошибка. Попробуйте позже.",
             reply_markup=InlineKeyboardBuilder().button(
                 text="🔙 Назад", callback_data="buy_premium"
             ).as_markup()
