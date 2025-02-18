@@ -127,3 +127,7 @@ workout_data.py
 firebase_config.json
 next-step.json
 firebase_credentials.py
+
+# Sensitive files
+firebase_config.json
+next-step.json
