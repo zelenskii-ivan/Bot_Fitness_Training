@@ -1,0 +1,88 @@
+{
+    "general_rules": {
+        "respect": {
+            "title": "Взаимоуважение",
+            "description": "Общайтесь уважительно со всеми участниками сообщества",
+            "violations": [
+                "Оскорбления",
+                "Травля",
+                "Дискриминация"
+            ],
+            "penalty": "warning"
+        },
+        "content": {
+            "title": "Контент",
+            "description": "Публикуйте только релевантный контент, связанный со спортом и здоровым образом жизни",
+            "violations": [
+                "Спам",
+                "Реклама без разрешения",
+                "Нерелевантный контент"
+            ],
+            "penalty": "post_removal"
+        },
+        "safety": {
+            "title": "Безопасность",
+            "description": "Запрещено распространение опасных советов и методик",
+            "violations": [
+                "Опасные диеты",
+                "Травмоопасные упражнения",
+                "Медицинские советы без квалификации"
+            ],
+            "penalty": "temporary_ban"
+        }
+    },
+    "banned_topics": {
+        "illegal_substances": [
+            "стероиды",
+            "допинг",
+            "запрещенные препараты",
+            "нелегальные добавки"
+        ],
+        "medical_advice": [
+            "диагноз",
+            "лечение",
+            "рецепты лекарств",
+            "медицинские рекомендации"
+        ],
+        "harmful_content": [
+            "экстремальные диеты",
+            "опасные упражнения",
+            "нездоровые советы"
+        ]
+    },
+    "violation_levels": {
+        "warning": {
+            "description": "Первое предупреждение",
+            "action": "Уведомление пользователя",
+            "duration": "none"
+        },
+        "temporary_restriction": {
+            "description": "Временное ограничение доступа",
+            "action": "Ограничение функций",
+            "duration": "24h"
+        },
+        "temporary_ban": {
+            "description": "Временная блокировка",
+            "action": "Блокировка доступа",
+            "duration": "7d"
+        },
+        "permanent_ban": {
+            "description": "Постоянная блокировка",
+            "action": "Полная блокировка",
+            "duration": "permanent"
+        }
+    },
+    "appeal_process": {
+        "available_for": [
+            "temporary_restriction",
+            "temporary_ban",
+            "permanent_ban"
+        ],
+        "waiting_period": "24h",
+        "requirements": [
+            "Признание нарушения",
+            "Объяснение ситуации",
+            "Обещание соблюдать правила"
+        ]
+    }
+} 

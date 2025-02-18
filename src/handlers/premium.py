@@ -1,9 +1,14 @@
 from aiogram import Router, F, types
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 import logging
+from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton
+from aiogram.filters import Command
+from src.database.db import db
+from src.services.ai.gigachat import GigaChatService
 
 router = Router(name='premium')
 logger = logging.getLogger(__name__)
+gigachat = GigaChatService()
 
 @router.message(F.text == "💎 Премиум")
 async def show_premium(message: types.Message):
@@ -128,3 +133,110 @@ async def check_premium(user_id: int, feature: str) -> bool:
     """Проверяет доступ к премиум-функции"""
     # Здесь должна быть проверка в базе данных
     return False  # Пока всегда возвращаем False 
+
+@router.message(Command("premium_analyze"))
+async def premium_analyze(message: Message):
+    """Расширенный анализ техники с ИИ"""
+    user_id = message.from_user.id
+    
+    # Проверяем премиум статус
+    if not await db.is_premium_user(user_id):
+        await message.answer(
+            "⭐️ Эта функция доступна только премиум пользователям.\n"
+            "Используйте /premium для получения информации о подписке."
+        )
+        return
+    
+    await message.answer(
+        "🎯 Отправьте видео вашего упражнения для расширенного анализа.\n"
+        "Я проанализирую:\n"
+        "- Технику выполнения\n"
+        "- Скорость движения\n"
+        "- Положение суставов\n"
+        "- Баланс и стабильность"
+    )
+
+@router.message(Command("premium_meal"))
+async def premium_meal(message: Message):
+    """Расширенное планирование питания"""
+    user_id = message.from_user.id
+    
+    if not await db.is_premium_user(user_id):
+        await message.answer(
+            "⭐️ Эта функция доступна только премиум пользователям.\n"
+            "Используйте /premium для получения информации о подписке."
+        )
+        return
+    
+    # Создаем клавиатуру для выбора опций
+    keyboard = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="Персональный план от диетолога", callback_data="diet_personal")],
+        [InlineKeyboardButton(text="Доставка здоровой еды", callback_data="food_delivery")],
+        [InlineKeyboardButton(text="Анализ рациона с ИИ", callback_data="diet_ai")]
+    ])
+    
+    await message.answer(
+        "🍽 Выберите премиум опцию:",
+        reply_markup=keyboard
+    )
+
+@router.callback_query(F.data == "diet_ai")
+async def process_diet_ai(callback: CallbackQuery):
+    """Анализ рациона с помощью ИИ"""
+    user_id = callback.from_user.id
+    
+    # Получаем историю питания пользователя
+    meals = await db.get_user_meals(user_id)
+    
+    # Формируем запрос к GigaChat
+    prompt = f"Проанализируй рацион питания и дай рекомендации по улучшению: {meals}"
+    analysis = await gigachat.generate_response(prompt)
+    
+    await callback.message.answer(analysis)
+
+@router.callback_query(F.data == "diet_personal")
+async def process_diet_personal(callback: CallbackQuery):
+    """Запрос на персональный план от диетолога"""
+    await callback.message.answer(
+        "👩‍⚕️ Заявка на консультацию диетолога принята!\n"
+        "Наш специалист свяжется с вами в течение 24 часов.\n"
+        "Пожалуйста, заполните анкету: /diet_questionnaire"
+    )
+
+@router.callback_query(F.data == "food_delivery")
+async def process_food_delivery(callback: CallbackQuery):
+    """Интеграция с сервисом доставки еды"""
+    # Здесь будет интеграция с сервисом доставки
+    await callback.message.answer(
+        "🚚 Доставка здоровой еды:\n\n"
+        "1. Performance Food\n"
+        "2. Grow Food\n"
+        "3. Level Kitchen\n\n"
+        "Выберите сервис для подключения: /connect_delivery"
+    )
+
+@router.message(Command("premium_stats"))
+async def premium_stats(message: Message):
+    """Расширенная статистика для премиум пользователей"""
+    user_id = message.from_user.id
+    
+    if not await db.is_premium_user(user_id):
+        await message.answer(
+            "⭐️ Эта функция доступна только премиум пользователям.\n"
+            "Используйте /premium для получения информации о подписке."
+        )
+        return
+    
+    # Получаем расширенную статистику
+    stats = await db.get_premium_stats(user_id)
+    
+    # Генерируем прогноз с помощью ИИ
+    prompt = f"На основе статистики тренировок, сделай прогноз результатов на месяц вперед: {stats}"
+    forecast = await gigachat.generate_response(prompt)
+    
+    await message.answer(
+        f"📊 Ваша расширенная статистика:\n\n"
+        f"{stats}\n\n"
+        f"🎯 Прогноз на следующий месяц:\n"
+        f"{forecast}"
+    ) 

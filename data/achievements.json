@@ -1,0 +1,35 @@
+{
+    "first_workout": {
+        "id": "first_workout",
+        "name": "Первая тренировка",
+        "description": "Завершите свою первую тренировку",
+        "type": "workout",
+        "icon": "🎯",
+        "requirements": {
+            "workouts_completed": 1
+        },
+        "reward_points": 100
+    },
+    "workout_streak": {
+        "id": "workout_streak",
+        "name": "Стабильность",
+        "description": "Тренируйтесь 7 дней подряд",
+        "type": "streak",
+        "icon": "🔥",
+        "requirements": {
+            "consecutive_days": 7
+        },
+        "reward_points": 500
+    },
+    "weight_milestone": {
+        "id": "weight_milestone",
+        "name": "Силач",
+        "description": "Достигните нового рекорда в одном из базовых упражнений",
+        "type": "weight",
+        "icon": "💪",
+        "requirements": {
+            "personal_record": true
+        },
+        "reward_points": 300
+    }
+} 

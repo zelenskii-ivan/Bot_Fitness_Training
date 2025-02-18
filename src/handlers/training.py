@@ -6,6 +6,7 @@ import logging
 import sys
 import os
 from handlers.premium import check_premium
+from utils.version_control import version_control
 
 # Добавляем родительскую директорию в путь для импортов
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -363,4 +364,6 @@ async def show_progress_period(callback: types.CallbackQuery):
             reply_markup=InlineKeyboardBuilder().button(
                 text="🔙 Назад", callback_data="workout_progress"
             ).as_markup()
-        ) 
+        )
+
+version_control.create_backup('v1.0.0') 
