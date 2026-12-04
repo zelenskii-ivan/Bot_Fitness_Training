@@ -102,6 +102,22 @@ class Database:
             )
         ''')
 
+        # Таблица анализов техники (pose estimation)
+        self.cursor.execute('''
+            CREATE TABLE IF NOT EXISTS technique_analyses (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER,
+                exercise TEXT,
+                score REAL,
+                reps INTEGER,
+                video_path TEXT,
+                analysis TEXT,
+                recommendations TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES users (user_id)
+            )
+        ''')
+
         self.conn.commit()
 
     # Методы для работы с пользователями
@@ -154,15 +170,101 @@ class Database:
         return workout_id
 
     async def save_technique_analysis(self, user_id: int, video_path: str,
-                                    analysis: Dict[str, Any], recommendations: str):
+                                      analysis: Dict[str, Any], recommendations: str,
+                                      exercise: str = "unknown"):
+        """Сохранить результат анализа техники в отдельную таблицу.
+
+        analysis — dict из VideoAnalyzer.analyze_exercise (с полями score, reps_detected и т.д.).
+        Полный разбор кладём в analysis как JSON, чтобы потом строить историю и графики.
+        """
         self.cursor.execute(
-            '''UPDATE exercises 
-               SET video_path = ?, technique_score = ?, recommendations = ?
-               WHERE id = (SELECT id FROM exercises WHERE user_id = ? 
-                          ORDER BY id DESC LIMIT 1)''',
-            (video_path, analysis.get('score', 0), recommendations, user_id)
+            '''INSERT INTO technique_analyses
+               (user_id, exercise, score, reps, video_path, analysis, recommendations, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)''',
+            (
+                user_id,
+                exercise,
+                float(analysis.get('score', 0)),
+                int(analysis.get('reps_detected', 0)),
+                video_path,
+                json.dumps(analysis, ensure_ascii=False),
+                recommendations,
+                datetime.now(),
+            )
         )
         self.conn.commit()
+        return self.cursor.lastrowid
+
+    async def get_technique_analyses(self, user_id: int,
+                                     exercise: Optional[str] = None) -> List[Dict[str, Any]]:
+        """История анализов техники пользователя (новые — первыми)."""
+        if exercise:
+            self.cursor.execute(
+                '''SELECT exercise, score, reps, analysis, recommendations, created_at
+                   FROM technique_analyses
+                   WHERE user_id = ? AND exercise = ?
+                   ORDER BY created_at DESC''',
+                (user_id, exercise)
+            )
+        else:
+            self.cursor.execute(
+                '''SELECT exercise, score, reps, analysis, recommendations, created_at
+                   FROM technique_analyses
+                   WHERE user_id = ?
+                   ORDER BY created_at DESC''',
+                (user_id,)
+            )
+        rows = self.cursor.fetchall()
+        result = []
+        for r in rows:
+            try:
+                analysis = json.loads(r[3]) if r[3] else {}
+            except (ValueError, TypeError):
+                analysis = {}
+            result.append({
+                "exercise": r[0],
+                "score": r[1],
+                "reps": r[2],
+                "analysis": analysis,
+                "recommendations": r[4],
+                "created_at": r[5],
+            })
+        return result
+
+    async def get_progress_report(self, user_id: int,
+                                  exercise: Optional[str] = None) -> Dict[str, Any]:
+        """Сводка по прогрессу техники: средний балл, динамика, лучший результат."""
+        history = await self.get_technique_analyses(user_id, exercise)
+        if not history:
+            return {"count": 0, "average_score": 0, "last_score": 0,
+                    "best_score": 0, "trend": "n/a"}
+
+        scores = [h["score"] for h in history if h["score"] is not None]
+        if not scores:
+            return {"count": len(history), "average_score": 0, "last_score": 0,
+                    "best_score": 0, "trend": "n/a"}
+
+        last_score = scores[0]      # история уже отсортирована: новое первым
+        average = sum(scores) / len(scores)
+
+        # Тренд: сравниваем последний результат со средним по предыдущим.
+        trend = "n/a"
+        if len(scores) > 1:
+            prev_avg = sum(scores[1:]) / len(scores[1:])
+            if last_score > prev_avg + 2:
+                trend = "up"
+            elif last_score < prev_avg - 2:
+                trend = "down"
+            else:
+                trend = "stable"
+
+        return {
+            "count": len(history),
+            "average_score": round(average, 1),
+            "last_score": round(last_score, 1),
+            "best_score": round(max(scores), 1),
+            "trend": trend,
+        }
 
     # Методы для работы с питанием
     async def save_meal_plan(self, user_id: int, meal_plan: str):
