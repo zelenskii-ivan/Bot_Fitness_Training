@@ -91,8 +91,8 @@ async def process_technique_video(message: Message):
     with open(video_path, "wb") as f:
         f.write(video_file.read())
     
-    # Анализируем технику
-    analysis_result = await video_analyzer.analyze_exercise(video_path)
+    # Анализируем технику (передаём тип упражнения: squat/deadlift/bench)
+    analysis_result = await video_analyzer.analyze_exercise(video_path, exercise)
     
     # Получаем рекомендации через GigaChat
     prompt = (
